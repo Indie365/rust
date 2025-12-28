@@ -1,14 +1,14 @@
 #![cfg(windows)]
 #![feature(windows_unix_domain_sockets)]
-
+// Maybe we should also add unix uds tests?
 use std::io::{Read, Write};
 use std::os::windows::net::{UnixListener, UnixStream};
 use std::thread;
 
 #[test]
-fn smoke_bind_connect() {
+fn win_uds_smoke_bind_connect() {
     let tmp = std::env::temp_dir();
-    let sock_path = tmp.join("rust-test-uds.sock");
+    let sock_path = tmp.join("rust-test-uds-smoke.sock");
     let _ = std::fs::remove_file(&sock_path);
     let listener = UnixListener::bind(&sock_path).expect("bind failed");
     let sock_path_clone = sock_path.clone();
@@ -40,7 +40,7 @@ fn win_uds_echo() {
         let mut buf = [0u8; 128];
         loop {
             let n = match stream.read(&mut buf) {
-                Ok(0) => break, // 对端关闭
+                Ok(0) => break,
                 Ok(n) => n,
                 Err(e) => panic!("read error: {}", e),
             };
@@ -61,5 +61,25 @@ fn win_uds_echo() {
     cli.join().unwrap();
     srv.join().unwrap();
 
+    let _ = std::fs::remove_file(&sock_path);
+}
+
+#[test]
+fn win_uds_path_too_long() {
+    let tmp = std::env::temp_dir();
+    let long_path = tmp.join("a".repeat(200));
+    let result = UnixListener::bind(&long_path);
+    assert!(result.is_err());
+    let _ = std::fs::remove_file(&long_path);
+}
+#[test]
+fn win_uds_existing_bind() {
+    let tmp = std::env::temp_dir();
+    let sock_path = tmp.join("rust-test-uds-existing.sock");
+    let _ = std::fs::remove_file(&sock_path);
+    let listener = UnixListener::bind(&sock_path).expect("bind failed");
+    let result = UnixListener::bind(&sock_path);
+    assert!(result.is_err());
+    drop(listener);
     let _ = std::fs::remove_file(&sock_path);
 }
