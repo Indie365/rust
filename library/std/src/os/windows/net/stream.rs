@@ -24,20 +24,15 @@ impl UnixStream {
         let inner = Socket::new(AF_UNIX as _, SOCK_STREAM)?;
         let (addr, len) = socketaddr_un(path.as_ref())?;
         unsafe {
-            not_cvt(connect(inner.as_raw(), &addr as *const _ as *const _, len as _))?;
-
-            Ok(UnixStream(inner))
+            not_cvt(connect(inner.as_raw(), &raw const addr as *const _, len as _))?;
         }
+        Ok(UnixStream(inner))
     }
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
-        SocketAddr::new(|addr, len| unsafe {
-            getsockname(self.0.as_raw() as _, addr, len as _) as _
-        })
+        SocketAddr::new(|addr, len| unsafe { getsockname(self.0.as_raw(), addr, len) })
     }
     pub fn peer_addr(&self) -> io::Result<SocketAddr> {
-        SocketAddr::new(|addr, len| unsafe {
-            getpeername(self.0.as_raw() as _, addr, len as _) as _
-        })
+        SocketAddr::new(|addr, len| unsafe { getpeername(self.0.as_raw(), addr, len) })
     }
     pub fn read_timeout(&self) -> io::Result<Option<Duration>> {
         self.0.timeout(SO_RCVTIMEO)

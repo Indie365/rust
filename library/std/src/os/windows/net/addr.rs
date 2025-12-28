@@ -31,17 +31,22 @@ pub struct SocketAddr {
 impl SocketAddr {
     pub(super) fn new<F>(f: F) -> io::Result<SocketAddr>
     where
-        F: FnOnce(*mut SOCKADDR, *mut u32) -> i32,
+        F: FnOnce(*mut SOCKADDR, *mut i32) -> i32,
     {
         unsafe {
             let mut addr: SOCKADDR_UN = mem::zeroed();
-            let mut len = mem::size_of::<SOCKADDR_UN>() as u32;
-            not_cvt(f(&mut addr as *mut _ as *mut _, &mut len))?;
+            let mut len = mem::size_of::<SOCKADDR_UN>() as i32;
+            not_cvt(f(&raw mut addr as *mut _, &mut len))?;
             SocketAddr::from_parts(addr, len)
         }
     }
-    pub(super) fn from_parts(addr: SOCKADDR_UN, len: u32) -> io::Result<SocketAddr> {
-        // maybe should check something here
-        Ok(SocketAddr { addr, len })
+    pub(super) fn from_parts(addr: SOCKADDR_UN, len: i32) -> io::Result<SocketAddr> {
+        if addr.sun_family != AF_UNIX {
+            Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid address family"))
+        } else if len < sun_path_offset() as _ || len > mem::size_of::<SOCKADDR_UN>() as _ {
+            Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid address length"))
+        } else {
+            Ok(SocketAddr { addr, len: len as _ })
+        }
     }
 }

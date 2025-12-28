@@ -8,9 +8,5 @@ pub use stream::*;
 
 use crate::io;
 fn not_cvt(value: i32) -> io::Result<()> {
-    if value == 0 {
-        Ok(())
-    } else {
-        return Err(io::Error::last_os_error());
-    }
+    if value == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }

@@ -15,38 +15,29 @@ pub struct UnixListener(pub Socket);
 impl UnixListener {
     pub fn bind<P: AsRef<Path>>(path: P) -> io::Result<UnixListener> {
         let (addr, len) = socketaddr_un(path.as_ref())?;
-        startup();
-        let inner = Socket::new(AF_UNIX as _, SOCK_STREAM)?;
-        unsafe {
-            not_cvt(bind(inner.as_raw(), &raw const addr as *const _, len as _))?;
-            not_cvt(listen(inner.as_raw(), 128))?;
-            Ok(UnixListener(inner))
-        }
+        Self::bind_inner(&addr, len as _)
+    }
+    pub fn bind_addr(socket_addr: &SocketAddr) -> io::Result<UnixListener> {
+        Self::bind_inner(&socket_addr.addr, socket_addr.len)
     }
     pub fn accept(&self) -> io::Result<(UnixStream, SocketAddr)> {
         let mut storage = SOCKADDR_UN::default();
-        let mut len = size_of_val(&storage) as _;
+        let mut len = size_of::<SOCKADDR_UN>() as _;
         let inner = self.0.accept(&raw mut storage as *mut _, &raw mut len)?;
-        let addr = SocketAddr::from_parts(storage, len as _)?;
+        let addr = SocketAddr::from_parts(storage, len)?;
         Ok((UnixStream(inner), addr))
     }
-    pub fn bind_addr(socket_addr: &SocketAddr) -> io::Result<UnixListener> {
+    fn bind_inner(addr: *const SOCKADDR_UN, len: u32) -> io::Result<UnixListener> {
         startup();
         let inner = Socket::new(AF_UNIX as _, SOCK_STREAM)?;
         unsafe {
-            not_cvt(bind(
-                inner.as_raw(),
-                &raw const socket_addr.addr as *const _,
-                socket_addr.len as _,
-            ))?;
+            not_cvt(bind(inner.as_raw(), addr as _, len as _))?;
             not_cvt(listen(inner.as_raw(), 128))?;
-            Ok(UnixListener(inner))
         }
+        Ok(UnixListener(inner))
     }
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
-        SocketAddr::new(|addr, len| unsafe {
-            getsockname(self.0.as_raw() as _, addr, len as _) as _
-        })
+        SocketAddr::new(|addr, len| unsafe { getsockname(self.0.as_raw(), addr, len) })
     }
     pub fn try_clone(&self) -> io::Result<UnixListener> {
         self.0.duplicate().map(UnixListener)
