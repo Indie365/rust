@@ -17,7 +17,10 @@ fn foo() {
     // resolving `panic` via one of the ambiguous glob imports above but it appears to do so, not
     // sure why
     panic!();
-    //~^ ERROR: `panic` is ambiguous [E0659]
+    //~^ WARN: `panic` is ambiguous [ambiguous_panic_imports]
+    //~| WARN: this was previously accepted by the compiler
+    //~| ERROR: `panic` is ambiguous [ambiguous_glob_imports]
+    //~| WARN: this was previously accepted by the compiler
     //~| WARN: `panic` is ambiguous [ambiguous_panic_imports]
-    //~| WARN: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+    //~| WARN: this was previously accepted by the compiler
 }
