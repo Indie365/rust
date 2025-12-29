@@ -807,7 +807,7 @@ struct NameBindingData<'ra> {
     warn_ambiguity: CmCell<bool>,
     expansion: LocalExpnId,
     span: Span,
-    vis: Visibility<DefId>,
+    vis: CmCell<Visibility<DefId>>,
 }
 
 /// All name bindings are unique and allocated on a same arena,
@@ -923,6 +923,10 @@ struct AmbiguityError<'ra> {
 }
 
 impl<'ra> NameBindingData<'ra> {
+    fn vis(&self) -> Visibility<DefId> {
+        self.vis.get()
+    }
+
     fn res(&self) -> Res {
         match self.kind {
             NameBindingKind::Res(res) => res,
@@ -1351,7 +1355,7 @@ impl<'ra> ResolverArenas<'ra> {
             kind: NameBindingKind::Res(res),
             ambiguity: None,
             warn_ambiguity: CmCell::new(false),
-            vis,
+            vis: CmCell::new(vis),
             span,
             expansion,
         })

@@ -146,7 +146,7 @@ impl<'a, 'ra, 'tcx> EffectiveVisibilitiesVisitor<'a, 'ra, 'tcx> {
             if !is_ambiguity(binding, warn_ambiguity)
                 && let Some(def_id) = binding.res().opt_def_id().and_then(|id| id.as_local())
             {
-                self.update_def(def_id, binding.vis.expect_local(), parent_id);
+                self.update_def(def_id, binding.vis().expect_local(), parent_id);
             }
         }
     }
@@ -189,7 +189,7 @@ impl<'a, 'ra, 'tcx> EffectiveVisibilitiesVisitor<'a, 'ra, 'tcx> {
     }
 
     fn update_import(&mut self, binding: NameBinding<'ra>, parent_id: ParentId<'ra>) {
-        let nominal_vis = binding.vis.expect_local();
+        let nominal_vis = binding.vis().expect_local();
         let Some(cheap_private_vis) = self.may_update(nominal_vis, parent_id) else { return };
         let inherited_eff_vis = self.effective_vis_or_private(parent_id);
         let tcx = self.r.tcx;

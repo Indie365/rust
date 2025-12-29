@@ -312,7 +312,7 @@ fn remove_same_import<'ra>(
         assert_eq!(b1.warn_ambiguity.get(), b2.warn_ambiguity.get());
         assert_eq!(b1.expansion, b2.expansion);
         assert_eq!(b1.span, b2.span);
-        assert_eq!(b1.vis, b2.vis);
+        assert_eq!(b1.vis(), b2.vis());
         remove_same_import(b1_next, b2_next)
     } else {
         (b1, b2)
@@ -328,12 +328,12 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         import: Import<'ra>,
     ) -> NameBinding<'ra> {
         let import_vis = import.vis.to_def_id();
-        let vis = if binding.vis.is_at_least(import_vis, self.tcx)
+        let vis = if binding.vis().is_at_least(import_vis, self.tcx)
             || pub_use_of_private_extern_crate_hack(import, binding).is_some()
         {
             import_vis
         } else {
-            binding.vis
+            binding.vis()
         };
 
         if let ImportKind::Glob { ref max_vis, .. } = import.kind
@@ -348,7 +348,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             ambiguity: None,
             warn_ambiguity: CmCell::new(false),
             span: import.span,
-            vis,
+            vis: CmCell::new(vis),
             expansion: import.parent_scope.expansion,
         })
     }
@@ -372,9 +372,6 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         // - A glob binding is overwritten by an ambiguous glob binding.
         //   FIXME: avoid this by putting `NameBindingData::ambiguity` under a
         //   cell and updating it in place.
-        // - A glob binding is overwritten by a glob binding with larger visibility.
-        //   FIXME: avoid this by putting `NameBindingData::vis` under a cell
-        //   and updating it in place.
         // - A glob binding is overwritten by a glob binding re-fetching an
         //   overwritten binding from other module (the recursive case).
         // Here we are detecting all such re-fetches and overwrite old bindings
@@ -398,9 +395,10 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 glob_binding,
                 warn_ambiguity,
             )
-        } else if !old_glob_binding.vis.is_at_least(glob_binding.vis, self.tcx) {
+        } else if !old_glob_binding.vis().is_at_least(glob_binding.vis(), self.tcx) {
             // We are glob-importing the same item but with greater visibility.
-            glob_binding
+            old_glob_binding.vis.set_unchecked(glob_binding.vis());
+            old_glob_binding
         } else if glob_binding.is_ambiguity_recursive() {
             // Overwriting with an ambiguous glob import.
             glob_binding.warn_ambiguity.set_unchecked(true);
@@ -495,7 +493,8 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
     ) -> NameBinding<'ra> {
         let ambiguity = Some((secondary_binding, ambiguity_kind));
         let warn_ambiguity = CmCell::new(warn_ambiguity);
-        let data = NameBindingData { ambiguity, warn_ambiguity, ..*primary_binding };
+        let vis = primary_binding.vis.clone();
+        let data = NameBindingData { ambiguity, warn_ambiguity, vis, ..*primary_binding };
         self.arenas.alloc_name_binding(data)
     }
 
@@ -540,7 +539,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 Some(None) => import.parent_scope.module,
                 None => continue,
             };
-            if self.is_accessible_from(binding.vis, scope) {
+            if self.is_accessible_from(binding.vis(), scope) {
                 let imported_binding = self.import(binding, *import);
                 let _ = self.try_define_local(
                     import.parent_scope.module,
@@ -732,8 +731,8 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                         && let Some(glob_import_id) = glob_import.id()
                         && let glob_import_def_id = self.local_def_id(glob_import_id)
                         && self.effective_visibilities.is_exported(glob_import_def_id)
-                        && glob_binding.vis.is_public()
-                        && !binding.vis.is_public()
+                        && glob_binding.vis().is_public()
+                        && !binding.vis().is_public()
                     {
                         let binding_id = match binding.kind {
                             NameBindingKind::Res(res) => {
@@ -1363,9 +1362,9 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 return;
             };
 
-            if !binding.vis.is_at_least(import.vis, this.tcx) {
+            if !binding.vis().is_at_least(import.vis, this.tcx) {
                 reexport_error = Some((ns, binding));
-                if let Visibility::Restricted(binding_def_id) = binding.vis
+                if let Visibility::Restricted(binding_def_id) = binding.vis()
                     && binding_def_id.is_top_level_module()
                 {
                     crate_private_reexport = true;
@@ -1568,7 +1567,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 Some(None) => import.parent_scope.module,
                 None => continue,
             };
-            if self.is_accessible_from(binding.vis, scope) {
+            if self.is_accessible_from(binding.vis(), scope) {
                 let imported_binding = self.import(binding, import);
                 let warn_ambiguity = self
                     .resolution(import.parent_scope.module, key)
@@ -1610,7 +1609,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 let child = |reexport_chain| ModChild {
                     ident: ident.0,
                     res,
-                    vis: binding.vis,
+                    vis: binding.vis(),
                     reexport_chain,
                 };
                 if let Some((ambig_binding1, ambig_binding2, ambig_kind)) =
@@ -1620,7 +1619,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     let second = ModChild {
                         ident: ident.0,
                         res: ambig_binding2.res().expect_non_local(),
-                        vis: ambig_binding2.vis,
+                        vis: ambig_binding2.vis(),
                         reexport_chain: ambig_binding2.reexport_chain(this),
                     };
                     let kind = match ambig_kind {
