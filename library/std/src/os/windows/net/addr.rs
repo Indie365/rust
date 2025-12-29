@@ -6,8 +6,11 @@ use crate::sys::c::{AF_UNIX, SOCKADDR, SOCKADDR_UN};
 use crate::sys::cvt_nz;
 #[cfg(windows)]
 pub fn socketaddr_un(path: &Path) -> io::Result<(SOCKADDR_UN, usize)> {
-    // path to bytes
-    let bytes = path.as_os_str().as_encoded_bytes();
+    // path to UTF-8 bytes
+    let bytes = path
+        .to_str()
+        .ok_or(io::Error::new(io::ErrorKind::InvalidInput, "path must be valid UTF-8"))?
+        .as_bytes();
     if bytes.len() > 107 {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "path too long"));
     }
