@@ -1,4 +1,4 @@
-#![unstable(feature = "windows_unix_domain_sockets", issue = "56533")]
+#![unstable(feature = "windows_unix_domain_sockets", issue = "150487")]
 mod addr;
 mod listener;
 mod stream;
