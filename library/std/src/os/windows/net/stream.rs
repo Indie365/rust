@@ -3,7 +3,9 @@ use crate::net::Shutdown;
 use crate::os::windows::io::{
     AsRawSocket, AsSocket, BorrowedSocket, FromRawSocket, IntoRawSocket, RawSocket,
 };
-use crate::os::windows::net::{SocketAddr, socketaddr_un};
+use crate::os::windows::net::SocketAddr;
+#[cfg(not(doc))]
+use crate::os::windows::net::socketaddr_un;
 use crate::path::Path;
 #[cfg(not(doc))]
 use crate::sys::c::{

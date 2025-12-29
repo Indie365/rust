@@ -1,5 +1,7 @@
 use crate::os::windows::io::{AsRawSocket, FromRawSocket, IntoRawSocket, RawSocket};
-use crate::os::windows::net::{SocketAddr, UnixStream, socketaddr_un};
+#[cfg(not(doc))]
+use crate::os::windows::net::socketaddr_un;
+use crate::os::windows::net::{SocketAddr, UnixStream};
 use crate::path::Path;
 #[cfg(not(doc))]
 use crate::sys::c::{AF_UNIX, SOCK_STREAM, SOCKADDR_UN, bind, getsockname, listen};
