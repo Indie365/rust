@@ -1863,6 +1863,7 @@ impl<T, E> Result<Result<T, E>, E> {
 #[inline(never)]
 #[cold]
 #[track_caller]
+#[rustc_panic_entrypoint]
 fn unwrap_failed(msg: &str, error: &dyn fmt::Debug) -> ! {
     panic!("{msg}: {error:?}");
 }
@@ -1875,6 +1876,7 @@ fn unwrap_failed(msg: &str, error: &dyn fmt::Debug) -> ! {
 #[inline]
 #[cold]
 #[track_caller]
+#[rustc_panic_entrypoint]
 const fn unwrap_failed<T>(_msg: &str, _error: &T) -> ! {
     panic!()
 }

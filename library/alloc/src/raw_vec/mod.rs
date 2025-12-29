@@ -23,7 +23,9 @@ mod tests;
 // ensure that the code generation related to these panics is minimal as there's
 // only one location which panics rather than a bunch throughout the module.
 #[cfg(not(no_global_oom_handling))]
-#[cfg_attr(not(panic = "immediate-abort"), inline(never))]
+#[cold]
+#[inline(never)]
+#[rustc_panic_entrypoint]
 fn capacity_overflow() -> ! {
     panic!("capacity overflow");
 }
@@ -839,6 +841,7 @@ impl<A: Allocator> RawVecInner<A> {
 #[cfg(not(no_global_oom_handling))]
 #[cold]
 #[optimize(size)]
+#[rustc_panic_entrypoint]
 fn handle_error(e: TryReserveError) -> ! {
     match e.kind() {
         CapacityOverflow => capacity_overflow(),

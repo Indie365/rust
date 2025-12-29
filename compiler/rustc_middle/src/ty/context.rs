@@ -3561,6 +3561,10 @@ impl<'tcx> TyCtxt<'tcx> {
         }
         false
     }
+
+    pub fn is_panic_entrypoint(self, def_id: impl Into<DefId>) -> bool {
+        self.has_attr(def_id, sym::rustc_panic_entrypoint)
+    }
 }
 
 pub fn provide(providers: &mut Providers) {
