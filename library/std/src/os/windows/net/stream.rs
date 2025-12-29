@@ -21,11 +21,18 @@ pub struct UnixStream(pub(super) Socket);
 
 impl UnixStream {
     pub fn connect<P: AsRef<Path>>(path: P) -> io::Result<UnixStream> {
+        let socket_addr = SocketAddr::from_pathname(path)?;
+        Self::connect_addr(&socket_addr)
+    }
+    pub fn connect_addr(socket_addr: &SocketAddr) -> io::Result<UnixStream> {
         startup();
         let inner = Socket::new(AF_UNIX as _, SOCK_STREAM)?;
-        let (addr, len) = sockaddr_un(path.as_ref())?;
         unsafe {
-            cvt_nz(connect(inner.as_raw(), &raw const addr as *const _, len as _))?;
+            cvt_nz(connect(
+                inner.as_raw(),
+                &raw const socket_addr.addr as *const _,
+                socket_addr.len as _,
+            ))?;
         }
         Ok(UnixStream(inner))
     }
