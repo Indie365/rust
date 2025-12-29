@@ -798,10 +798,10 @@ impl<'ra> fmt::Debug for Module<'ra> {
 }
 
 /// Records a possibly-private value, type, or module definition.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct NameBindingData<'ra> {
     kind: NameBindingKind<'ra>,
-    ambiguity: Option<(NameBinding<'ra>, AmbiguityKind)>,
+    ambiguity: CmCell<Option<(NameBinding<'ra>, AmbiguityKind)>>,
     /// Produce a warning instead of an error when reporting ambiguities inside this binding.
     /// May apply to indirect ambiguities under imports, so `ambiguity.is_some()` is not required.
     warn_ambiguity: CmCell<bool>,
@@ -944,7 +944,7 @@ impl<'ra> NameBindingData<'ra> {
     fn descent_to_ambiguity(
         self: NameBinding<'ra>,
     ) -> Option<(NameBinding<'ra>, NameBinding<'ra>, AmbiguityKind)> {
-        match self.ambiguity {
+        match self.ambiguity.get() {
             Some((ambig_binding, ambig_kind)) => Some((self, ambig_binding, ambig_kind)),
             None => match self.kind {
                 NameBindingKind::Import { binding, .. } => binding.descent_to_ambiguity(),
@@ -954,7 +954,7 @@ impl<'ra> NameBindingData<'ra> {
     }
 
     fn is_ambiguity_recursive(&self) -> bool {
-        self.ambiguity.is_some()
+        self.ambiguity.get().is_some()
             || match self.kind {
                 NameBindingKind::Import { binding, .. } => binding.is_ambiguity_recursive(),
                 _ => false,
@@ -1353,7 +1353,7 @@ impl<'ra> ResolverArenas<'ra> {
     ) -> NameBinding<'ra> {
         self.alloc_name_binding(NameBindingData {
             kind: NameBindingKind::Res(res),
-            ambiguity: None,
+            ambiguity: CmCell::new(None),
             warn_ambiguity: CmCell::new(false),
             vis: CmCell::new(vis),
             span,
@@ -2069,7 +2069,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         used: Used,
         warn_ambiguity: bool,
     ) {
-        if let Some((b2, kind)) = used_binding.ambiguity {
+        if let Some((b2, kind)) = used_binding.ambiguity.get() {
             let ambiguity_error = AmbiguityError {
                 kind,
                 ident,
