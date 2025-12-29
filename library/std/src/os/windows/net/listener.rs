@@ -24,6 +24,7 @@ impl UnixListener {
         let addr = SocketAddr::from_parts(storage, len)?;
         Ok((UnixStream(inner), addr))
     }
+    #[cfg(not(doc))]
     fn bind_inner(addr: *const SOCKADDR_UN, len: u32) -> io::Result<UnixListener> {
         startup();
         let inner = Socket::new(AF_UNIX as _, SOCK_STREAM)?;

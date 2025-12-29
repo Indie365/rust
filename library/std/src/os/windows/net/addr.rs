@@ -4,6 +4,7 @@ use crate::path::Path;
 #[cfg(not(doc))]
 use crate::sys::c::{AF_UNIX, SOCKADDR, SOCKADDR_UN};
 use crate::sys::cvt_nz;
+#[cfg(not(doc))]
 pub fn socketaddr_un(path: &Path) -> io::Result<(SOCKADDR_UN, usize)> {
     // path to UTF-8 bytes
     let bytes = path
@@ -25,11 +26,11 @@ fn sun_path_offset() -> usize {
     offset_of!(SOCKADDR_UN, sun_path)
 }
 pub struct SocketAddr {
-    #[cfg(windows)]
+    #[cfg(not(doc))]
     pub(super) addr: SOCKADDR_UN,
     pub(super) len: u32, // Use u32 here as same as libc::socklen_t
 }
-#[cfg(windows)]
+#[cfg(not(doc))]
 impl SocketAddr {
     pub(super) fn new<F>(f: F) -> io::Result<SocketAddr>
     where
