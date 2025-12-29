@@ -11,6 +11,9 @@ pub fn socketaddr_un(path: &Path) -> io::Result<(SOCKADDR_UN, usize)> {
         .to_str()
         .ok_or(io::Error::new(io::ErrorKind::InvalidInput, "path must be valid UTF-8"))?
         .as_bytes();
+    if bytes.contains(&b'\0') {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "path must not contain interior null bytes"));
+    }
     if bytes.len() > 107 {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "path too long"));
     }
