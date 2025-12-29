@@ -84,11 +84,13 @@ impl io::Write for UnixStream {
 }
 impl<'a> io::Write for &'a UnixStream {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.write_vectored(&[io::IoSlice::new(buf)])
+        self.write_vectored(&[io::IoSlice::new(buf)])
     }
-
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
+    }
+    fn write_vectored(&mut self, bufs: &[io::IoSlice<'_>]) -> io::Result<usize> {
+        self.0.write_vectored(bufs)
     }
 }
 
