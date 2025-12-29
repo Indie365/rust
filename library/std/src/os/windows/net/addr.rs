@@ -1,10 +1,8 @@
 use crate::io;
 use crate::mem::{self, offset_of};
 use crate::path::Path;
-#[cfg(windows)]
 use crate::sys::c::{AF_UNIX, SOCKADDR, SOCKADDR_UN};
 use crate::sys::cvt_nz;
-#[cfg(windows)]
 pub fn socketaddr_un(path: &Path) -> io::Result<(SOCKADDR_UN, usize)> {
     // path to UTF-8 bytes
     let bytes = path

@@ -3,17 +3,13 @@ use crate::net::Shutdown;
 use crate::os::windows::io::{
     AsRawSocket, AsSocket, BorrowedSocket, FromRawSocket, IntoRawSocket, RawSocket,
 };
-use crate::os::windows::net::SocketAddr;
-#[cfg(windows)]
-use crate::os::windows::net::socketaddr_un;
+use crate::os::windows::net::{SocketAddr, socketaddr_un};
 use crate::path::Path;
-#[cfg(windows)]
 use crate::sys::c::{
     AF_UNIX, SO_RCVTIMEO, SO_SNDTIMEO, SOCK_STREAM, connect, getpeername, getsockname,
 };
 use crate::sys::cvt_nz;
 use crate::sys::net::Socket;
-#[cfg(windows)]
 use crate::sys::winsock::startup;
 use crate::time::Duration;
 

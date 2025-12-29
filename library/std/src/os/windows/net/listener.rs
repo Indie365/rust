@@ -1,17 +1,11 @@
 use crate::os::windows::io::{AsRawSocket, FromRawSocket, IntoRawSocket, RawSocket};
-use crate::os::windows::net::{SocketAddr, UnixStream};
+use crate::os::windows::net::{SocketAddr, UnixStream, socketaddr_un};
 use crate::path::Path;
+use crate::sys::c::{AF_UNIX, SOCK_STREAM, SOCKADDR_UN, bind, getsockname, listen};
 use crate::sys::cvt_nz;
 use crate::sys::net::Socket;
+use crate::sys::winsock::startup;
 use crate::{io, mem};
-#[cfg(windows)]
-use crate::{
-    os::windows::net::socketaddr_un,
-    sys::{
-        c::{AF_UNIX, SOCK_STREAM, SOCKADDR_UN, bind, getsockname, listen},
-        winsock::startup,
-    },
-};
 pub struct UnixListener(Socket);
 impl UnixListener {
     pub fn bind<P: AsRef<Path>>(path: P) -> io::Result<UnixListener> {
@@ -28,7 +22,6 @@ impl UnixListener {
         let addr = SocketAddr::from_parts(storage, len)?;
         Ok((UnixStream(inner), addr))
     }
-    #[cfg(windows)]
     fn bind_inner(addr: *const SOCKADDR_UN, len: u32) -> io::Result<UnixListener> {
         startup();
         let inner = Socket::new(AF_UNIX as _, SOCK_STREAM)?;
