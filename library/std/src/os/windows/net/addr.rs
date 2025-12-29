@@ -6,7 +6,7 @@ use crate::sys::cvt_nz;
 use crate::{fmt, io, mem};
 
 #[cfg(not(doc))]
-pub fn socketaddr_un(path: &Path) -> io::Result<(SOCKADDR_UN, usize)> {
+pub fn sockaddr_un(path: &Path) -> io::Result<(SOCKADDR_UN, usize)> {
     // path to UTF-8 bytes
     let bytes = path
         .to_str()
@@ -73,6 +73,6 @@ impl SocketAddr {
     where
         P: AsRef<Path>,
     {
-        socketaddr_un(path.as_ref()).map(|(addr, len)| SocketAddr { addr, len: len as _ })
+        sockaddr_un(path.as_ref()).map(|(addr, len)| SocketAddr { addr, len: len as _ })
     }
 }

@@ -5,7 +5,7 @@ use crate::os::windows::io::{
 };
 use crate::os::windows::net::SocketAddr;
 #[cfg(not(doc))]
-use crate::os::windows::net::socketaddr_un;
+use crate::os::windows::net::sockaddr_un;
 use crate::path::Path;
 #[cfg(not(doc))]
 use crate::sys::c::{
@@ -23,7 +23,7 @@ impl UnixStream {
     pub fn connect<P: AsRef<Path>>(path: P) -> io::Result<UnixStream> {
         startup();
         let inner = Socket::new(AF_UNIX as _, SOCK_STREAM)?;
-        let (addr, len) = socketaddr_un(path.as_ref())?;
+        let (addr, len) = sockaddr_un(path.as_ref())?;
         unsafe {
             cvt_nz(connect(inner.as_raw(), &raw const addr as *const _, len as _))?;
         }

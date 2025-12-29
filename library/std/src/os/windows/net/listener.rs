@@ -1,6 +1,6 @@
 use crate::os::windows::io::{AsRawSocket, FromRawSocket, IntoRawSocket, RawSocket};
 #[cfg(not(doc))]
-use crate::os::windows::net::socketaddr_un;
+use crate::os::windows::net::sockaddr_un;
 use crate::os::windows::net::{SocketAddr, UnixStream};
 use crate::path::Path;
 #[cfg(not(doc))]
@@ -13,7 +13,7 @@ use crate::{io, mem};
 pub struct UnixListener(Socket);
 impl UnixListener {
     pub fn bind<P: AsRef<Path>>(path: P) -> io::Result<UnixListener> {
-        let (addr, len) = socketaddr_un(path.as_ref())?;
+        let (addr, len) = sockaddr_un(path.as_ref())?;
         Self::bind_inner(&addr, len as _)
     }
     pub fn bind_addr(socket_addr: &SocketAddr) -> io::Result<UnixListener> {
