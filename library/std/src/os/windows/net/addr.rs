@@ -28,6 +28,7 @@ pub fn sockaddr_un(path: &Path) -> io::Result<(SOCKADDR_UN, usize)> {
     let len = SUN_PATH_OFFSET + bytes.len() + 1;
     Ok((addr, len))
 }
+#[cfg(not(doc))]
 const SUN_PATH_OFFSET: usize = mem::offset_of!(SOCKADDR_UN, sun_path);
 pub struct SocketAddr {
     #[cfg(not(doc))]
