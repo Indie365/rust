@@ -112,8 +112,6 @@ impl FromRawSocket for UnixStream {
 
 impl IntoRawSocket for UnixStream {
     fn into_raw_socket(self) -> RawSocket {
-        let ret = self.0.as_raw_socket();
-        mem::forget(self);
-        ret
+        self.0.into_raw_socket()
     }
 }
