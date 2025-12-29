@@ -1,6 +1,7 @@
 #![cfg(windows)]
 #![feature(windows_unix_domain_sockets)]
-// Maybe we should also add unix uds tests?
+// Now only test windows_unix_domain_sockets feature
+// in the future, will test both unix and windows uds
 use std::io::{Read, Write};
 use std::os::windows::net::{UnixListener, UnixStream};
 use std::thread;
