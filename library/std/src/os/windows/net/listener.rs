@@ -12,7 +12,7 @@ use crate::{
         winsock::startup,
     },
 };
-pub struct UnixListener(pub Socket);
+pub struct UnixListener(Socket);
 impl UnixListener {
     pub fn bind<P: AsRef<Path>>(path: P) -> io::Result<UnixListener> {
         let (addr, len) = socketaddr_un(path.as_ref())?;

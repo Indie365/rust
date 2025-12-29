@@ -1,3 +1,4 @@
+use crate::io;
 use crate::net::Shutdown;
 use crate::os::windows::io::{
     AsRawSocket, AsSocket, BorrowedSocket, FromRawSocket, IntoRawSocket, RawSocket,
@@ -15,9 +16,8 @@ use crate::sys::net::Socket;
 #[cfg(windows)]
 use crate::sys::winsock::startup;
 use crate::time::Duration;
-use crate::{io, mem};
 
-pub struct UnixStream(pub Socket);
+pub struct UnixStream(pub(super) Socket);
 
 impl UnixStream {
     pub fn connect<P: AsRef<Path>>(path: P) -> io::Result<UnixStream> {
