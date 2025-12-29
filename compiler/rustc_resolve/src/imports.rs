@@ -399,10 +399,16 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             // We are glob-importing the same item but with greater visibility.
             old_glob_binding.vis.set_unchecked(glob_binding.vis());
             old_glob_binding
-        } else if glob_binding.is_ambiguity_recursive() {
-            // Overwriting with an ambiguous glob import.
-            glob_binding.warn_ambiguity.set_unchecked(true);
-            glob_binding
+        } else if glob_binding.is_ambiguity_recursive()
+            && !old_glob_binding.is_ambiguity_recursive()
+        {
+            // Overwriting a non-ambiguous glob import with an ambiguous glob import.
+            self.new_ambiguity_binding(
+                AmbiguityKind::GlobVsGlob,
+                old_glob_binding,
+                glob_binding,
+                true,
+            )
         } else {
             old_glob_binding
         }
