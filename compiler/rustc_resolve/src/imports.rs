@@ -298,6 +298,27 @@ fn pub_use_of_private_extern_crate_hack(
     }
 }
 
+/// Removes identical import layers from two bindings.
+fn remove_same_import<'ra>(
+    b1: NameBinding<'ra>,
+    b2: NameBinding<'ra>,
+) -> (NameBinding<'ra>, NameBinding<'ra>) {
+    if let NameBindingKind::Import { import: import1, binding: b1_next } = b1.kind
+        && let NameBindingKind::Import { import: import2, binding: b2_next } = b2.kind
+        && import1 == import2
+        && b1.ambiguity == b2.ambiguity
+    {
+        assert!(b1.ambiguity.is_none());
+        assert_eq!(b1.warn_ambiguity, b2.warn_ambiguity);
+        assert_eq!(b1.expansion, b2.expansion);
+        assert_eq!(b1.span, b2.span);
+        assert_eq!(b1.vis, b2.vis);
+        remove_same_import(b1_next, b2_next)
+    } else {
+        (b1, b2)
+    }
+}
+
 impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
     /// Given a binding and an import that resolves to it,
     /// return the corresponding binding defined by the import.
@@ -332,6 +353,66 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         })
     }
 
+    /// If `glob_binding` attempts to overwrite `old_glob_binding` in a module,
+    /// decide which one to keep.
+    fn select_glob_binding(
+        &self,
+        glob_binding: NameBinding<'ra>,
+        old_glob_binding: NameBinding<'ra>,
+        warn_ambiguity: bool,
+    ) -> NameBinding<'ra> {
+        assert!(glob_binding.is_glob_import());
+        assert!(old_glob_binding.is_glob_import());
+        assert_ne!(glob_binding, old_glob_binding);
+        // `best_binding` with a given key in a module may be overwritten in a
+        // number of cases (all of them can be seen below in the `match` in `try_define_local`),
+        // all these overwrites will be re-fetched by glob imports importing
+        // from that module without generating new ambiguities.
+        // - A glob binding is overwritten by a non-glob binding arriving later.
+        // - A glob binding is overwritten by an ambiguous glob binding.
+        //   FIXME: avoid this by putting `NameBindingData::ambiguity` under a
+        //   cell and updating it in place.
+        // - A glob binding is overwritten by the same binding with `warn_ambiguity == true`.
+        //   FIXME: avoid this by putting `NameBindingData::warn_ambiguity` under a
+        //   cell and updating it in place.
+        // - A glob binding is overwritten by a glob binding with larger visibility.
+        //   FIXME: avoid this by putting `NameBindingData::vis` under a cell
+        //   and updating it in place.
+        // - A glob binding is overwritten by a glob binding re-fetching an
+        //   overwritten binding from other module (the recursive case).
+        // Here we are detecting all such re-fetches and overwrite old bindings
+        // with the re-fetched bindings.
+        // This is probably incorrect in corner cases, and the outdated bindings still get
+        // propagated to other places and get stuck there, but that's what we have at the moment.
+        let (deep_binding, old_deep_binding) = remove_same_import(glob_binding, old_glob_binding);
+        if deep_binding != glob_binding {
+            // Some import layers have been removed, need to overwrite.
+            assert_ne!(old_deep_binding, old_glob_binding);
+            assert_ne!(old_deep_binding, deep_binding);
+            assert!(old_deep_binding.is_glob_import());
+            if glob_binding.is_ambiguity_recursive() {
+                self.new_warn_ambiguity_binding(glob_binding)
+            } else {
+                glob_binding
+            }
+        } else if glob_binding.res() != old_glob_binding.res() {
+            self.new_ambiguity_binding(
+                AmbiguityKind::GlobVsGlob,
+                old_glob_binding,
+                glob_binding,
+                warn_ambiguity,
+            )
+        } else if !old_glob_binding.vis.is_at_least(glob_binding.vis, self.tcx) {
+            // We are glob-importing the same item but with greater visibility.
+            glob_binding
+        } else if glob_binding.is_ambiguity_recursive() {
+            // Overwriting with an ambiguous glob import.
+            self.new_warn_ambiguity_binding(glob_binding)
+        } else {
+            old_glob_binding
+        }
+    }
+
     /// Define the name or return the existing binding if there is a collision.
     pub(crate) fn try_define_local(
         &mut self,
@@ -353,38 +434,15 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         });
         self.update_local_resolution(module, key, warn_ambiguity, |this, resolution| {
             if let Some(old_binding) = resolution.best_binding() {
+                assert_ne!(binding, old_binding);
                 if res == Res::Err && old_binding.res() != Res::Err {
                     // Do not override real bindings with `Res::Err`s from error recovery.
                     return Ok(());
                 }
                 match (old_binding.is_glob_import(), binding.is_glob_import()) {
                     (true, true) => {
-                        let (glob_binding, old_glob_binding) = (binding, old_binding);
-                        // FIXME: remove `!binding.is_ambiguity_recursive()` after delete the warning ambiguity.
-                        if !binding.is_ambiguity_recursive()
-                            && let NameBindingKind::Import { import: old_import, .. } =
-                                old_glob_binding.kind
-                            && let NameBindingKind::Import { import, .. } = glob_binding.kind
-                            && old_import == import
-                        {
-                            // When imported from the same glob-import statement, we should replace
-                            // `old_glob_binding` with `glob_binding`, regardless of whether
-                            // they have the same resolution or not.
-                            resolution.glob_binding = Some(glob_binding);
-                        } else if res != old_glob_binding.res() {
-                            resolution.glob_binding = Some(this.new_ambiguity_binding(
-                                AmbiguityKind::GlobVsGlob,
-                                old_glob_binding,
-                                glob_binding,
-                                warn_ambiguity,
-                            ));
-                        } else if !old_binding.vis.is_at_least(binding.vis, this.tcx) {
-                            // We are glob-importing the same item but with greater visibility.
-                            resolution.glob_binding = Some(glob_binding);
-                        } else if binding.is_ambiguity_recursive() {
-                            resolution.glob_binding =
-                                Some(this.new_warn_ambiguity_binding(glob_binding));
-                        }
+                        resolution.glob_binding =
+                            Some(this.select_glob_binding(binding, old_binding, warn_ambiguity));
                     }
                     (old_glob @ true, false) | (old_glob @ false, true) => {
                         let (glob_binding, non_glob_binding) =
@@ -403,18 +461,14 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                             resolution.non_glob_binding = Some(non_glob_binding);
                         }
 
-                        if let Some(old_glob_binding) = resolution.glob_binding {
-                            assert!(old_glob_binding.is_glob_import());
-                            if glob_binding.res() != old_glob_binding.res() {
-                                resolution.glob_binding = Some(this.new_ambiguity_binding(
-                                    AmbiguityKind::GlobVsGlob,
-                                    old_glob_binding,
-                                    glob_binding,
-                                    false,
-                                ));
-                            } else if !old_glob_binding.vis.is_at_least(binding.vis, this.tcx) {
-                                resolution.glob_binding = Some(glob_binding);
-                            }
+                        if let Some(old_glob_binding) = resolution.glob_binding
+                            && old_glob_binding != glob_binding
+                        {
+                            resolution.glob_binding = Some(this.select_glob_binding(
+                                glob_binding,
+                                old_glob_binding,
+                                false,
+                            ));
                         } else {
                             resolution.glob_binding = Some(glob_binding);
                         }
