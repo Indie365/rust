@@ -1,9 +1,9 @@
 use crate::io;
 use crate::mem::{self, offset_of};
-use crate::os::windows::net::not_cvt;
 use crate::path::Path;
 #[cfg(windows)]
 use crate::sys::c::{AF_UNIX, SOCKADDR, SOCKADDR_UN};
+use crate::sys::cvt_nz;
 #[cfg(windows)]
 pub fn socketaddr_un(path: &Path) -> io::Result<(SOCKADDR_UN, usize)> {
     // path to bytes
@@ -36,7 +36,7 @@ impl SocketAddr {
         unsafe {
             let mut addr: SOCKADDR_UN = mem::zeroed();
             let mut len = mem::size_of::<SOCKADDR_UN>() as i32;
-            not_cvt(f(&raw mut addr as *mut _, &mut len))?;
+            cvt_nz(f(&raw mut addr as *mut _, &mut len))?;
             SocketAddr::from_parts(addr, len)
         }
     }

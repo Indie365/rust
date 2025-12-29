@@ -1,6 +1,7 @@
 use crate::os::windows::io::{AsRawSocket, FromRawSocket, IntoRawSocket, RawSocket};
-use crate::os::windows::net::{SocketAddr, UnixStream, not_cvt};
+use crate::os::windows::net::{SocketAddr, UnixStream};
 use crate::path::Path;
+use crate::sys::cvt_nz;
 use crate::sys::net::Socket;
 use crate::{io, mem};
 #[cfg(windows)]
@@ -32,8 +33,8 @@ impl UnixListener {
         startup();
         let inner = Socket::new(AF_UNIX as _, SOCK_STREAM)?;
         unsafe {
-            not_cvt(bind(inner.as_raw(), addr as _, len as _))?;
-            not_cvt(listen(inner.as_raw(), 128))?;
+            cvt_nz(bind(inner.as_raw(), addr as _, len as _))?;
+            cvt_nz(listen(inner.as_raw(), 128))?;
         }
         Ok(UnixListener(inner))
     }

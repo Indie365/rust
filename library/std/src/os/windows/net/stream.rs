@@ -2,14 +2,15 @@ use crate::net::Shutdown;
 use crate::os::windows::io::{
     AsRawSocket, AsSocket, BorrowedSocket, FromRawSocket, IntoRawSocket, RawSocket,
 };
+use crate::os::windows::net::SocketAddr;
 #[cfg(windows)]
 use crate::os::windows::net::socketaddr_un;
-use crate::os::windows::net::{SocketAddr, not_cvt};
 use crate::path::Path;
 #[cfg(windows)]
 use crate::sys::c::{
     AF_UNIX, SO_RCVTIMEO, SO_SNDTIMEO, SOCK_STREAM, connect, getpeername, getsockname,
 };
+use crate::sys::cvt_nz;
 use crate::sys::net::Socket;
 #[cfg(windows)]
 use crate::sys::winsock::startup;
@@ -24,7 +25,7 @@ impl UnixStream {
         let inner = Socket::new(AF_UNIX as _, SOCK_STREAM)?;
         let (addr, len) = socketaddr_un(path.as_ref())?;
         unsafe {
-            not_cvt(connect(inner.as_raw(), &raw const addr as *const _, len as _))?;
+            cvt_nz(connect(inner.as_raw(), &raw const addr as *const _, len as _))?;
         }
         Ok(UnixStream(inner))
     }

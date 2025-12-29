@@ -5,8 +5,3 @@ mod stream;
 pub use addr::*;
 pub use listener::*;
 pub use stream::*;
-
-use crate::io;
-fn not_cvt(value: i32) -> io::Result<()> {
-    if value == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
-}
