@@ -128,7 +128,7 @@ impl<'a, 'ra, 'tcx> EffectiveVisibilitiesVisitor<'a, 'ra, 'tcx> {
             let is_ambiguity =
                 |binding: NameBinding<'ra>, warn: bool| binding.ambiguity.is_some() && !warn;
             let mut parent_id = ParentId::Def(module_id);
-            let mut warn_ambiguity = binding.warn_ambiguity;
+            let mut warn_ambiguity = binding.warn_ambiguity.get();
             while let NameBindingKind::Import { binding: nested_binding, .. } = binding.kind {
                 self.update_import(binding, parent_id);
 
@@ -141,7 +141,7 @@ impl<'a, 'ra, 'tcx> EffectiveVisibilitiesVisitor<'a, 'ra, 'tcx> {
 
                 parent_id = ParentId::Import(binding);
                 binding = nested_binding;
-                warn_ambiguity |= nested_binding.warn_ambiguity;
+                warn_ambiguity |= nested_binding.warn_ambiguity.get();
             }
             if !is_ambiguity(binding, warn_ambiguity)
                 && let Some(def_id) = binding.res().opt_def_id().and_then(|id| id.as_local())

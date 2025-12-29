@@ -309,7 +309,7 @@ fn remove_same_import<'ra>(
         && b1.ambiguity == b2.ambiguity
     {
         assert!(b1.ambiguity.is_none());
-        assert_eq!(b1.warn_ambiguity, b2.warn_ambiguity);
+        assert_eq!(b1.warn_ambiguity.get(), b2.warn_ambiguity.get());
         assert_eq!(b1.expansion, b2.expansion);
         assert_eq!(b1.span, b2.span);
         assert_eq!(b1.vis, b2.vis);
@@ -346,7 +346,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         self.arenas.alloc_name_binding(NameBindingData {
             kind: NameBindingKind::Import { binding, import },
             ambiguity: None,
-            warn_ambiguity: false,
+            warn_ambiguity: CmCell::new(false),
             span: import.span,
             vis,
             expansion: import.parent_scope.expansion,
@@ -372,9 +372,6 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         // - A glob binding is overwritten by an ambiguous glob binding.
         //   FIXME: avoid this by putting `NameBindingData::ambiguity` under a
         //   cell and updating it in place.
-        // - A glob binding is overwritten by the same binding with `warn_ambiguity == true`.
-        //   FIXME: avoid this by putting `NameBindingData::warn_ambiguity` under a
-        //   cell and updating it in place.
         // - A glob binding is overwritten by a glob binding with larger visibility.
         //   FIXME: avoid this by putting `NameBindingData::vis` under a cell
         //   and updating it in place.
@@ -391,10 +388,9 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             assert_ne!(old_deep_binding, deep_binding);
             assert!(old_deep_binding.is_glob_import());
             if glob_binding.is_ambiguity_recursive() {
-                self.new_warn_ambiguity_binding(glob_binding)
-            } else {
-                glob_binding
+                glob_binding.warn_ambiguity.set_unchecked(true);
             }
+            glob_binding
         } else if glob_binding.res() != old_glob_binding.res() {
             self.new_ambiguity_binding(
                 AmbiguityKind::GlobVsGlob,
@@ -407,7 +403,8 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             glob_binding
         } else if glob_binding.is_ambiguity_recursive() {
             // Overwriting with an ambiguous glob import.
-            self.new_warn_ambiguity_binding(glob_binding)
+            glob_binding.warn_ambiguity.set_unchecked(true);
+            glob_binding
         } else {
             old_glob_binding
         }
@@ -497,13 +494,9 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         warn_ambiguity: bool,
     ) -> NameBinding<'ra> {
         let ambiguity = Some((secondary_binding, ambiguity_kind));
+        let warn_ambiguity = CmCell::new(warn_ambiguity);
         let data = NameBindingData { ambiguity, warn_ambiguity, ..*primary_binding };
         self.arenas.alloc_name_binding(data)
-    }
-
-    fn new_warn_ambiguity_binding(&self, binding: NameBinding<'ra>) -> NameBinding<'ra> {
-        assert!(binding.is_ambiguity_recursive());
-        self.arenas.alloc_name_binding(NameBindingData { warn_ambiguity: true, ..*binding })
     }
 
     // Use `f` to mutate the resolution of the name in the module.
