@@ -35,7 +35,7 @@ pub struct UnixStream(pub(super) Socket);
 impl fmt::Debug for UnixStream {
     fn fmt(&self, fmt: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut builder = fmt.debug_struct("UnixStream");
-        builder.field("fd", self.0.as_inner());
+        builder.field("sock", self.0.as_inner());
         if let Ok(addr) = self.local_addr() {
             builder.field("local", &addr);
         }
@@ -378,18 +378,21 @@ impl<'a> io::Write for &'a UnixStream {
 }
 
 impl AsSocket for UnixStream {
+    #[inline]
     fn as_socket(&self) -> BorrowedSocket<'_> {
         self.0.as_socket()
     }
 }
 
 impl AsRawSocket for UnixStream {
+    #[inline]
     fn as_raw_socket(&self) -> RawSocket {
         self.0.as_raw_socket()
     }
 }
 
 impl FromRawSocket for UnixStream {
+    #[inline]
     unsafe fn from_raw_socket(sock: RawSocket) -> Self {
         unsafe { UnixStream(Socket::from_raw_socket(sock)) }
     }
