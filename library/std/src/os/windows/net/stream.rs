@@ -5,11 +5,13 @@ use crate::os::windows::io::{
 };
 use crate::os::windows::net::{SocketAddr, socketaddr_un};
 use crate::path::Path;
+#[cfg(not(doc))]
 use crate::sys::c::{
     AF_UNIX, SO_RCVTIMEO, SO_SNDTIMEO, SOCK_STREAM, connect, getpeername, getsockname,
 };
 use crate::sys::cvt_nz;
 use crate::sys::net::Socket;
+#[cfg(not(doc))]
 use crate::sys::winsock::startup;
 use crate::time::Duration;
 

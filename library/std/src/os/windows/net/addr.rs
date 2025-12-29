@@ -1,6 +1,7 @@
 use crate::io;
 use crate::mem::{self, offset_of};
 use crate::path::Path;
+#[cfg(not(doc))]
 use crate::sys::c::{AF_UNIX, SOCKADDR, SOCKADDR_UN};
 use crate::sys::cvt_nz;
 pub fn socketaddr_un(path: &Path) -> io::Result<(SOCKADDR_UN, usize)> {
