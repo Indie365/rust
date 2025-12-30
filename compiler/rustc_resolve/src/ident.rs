@@ -311,7 +311,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         parent_scope: &ParentScope<'ra>,
         finalize: Option<Finalize>,
         ribs: &[Rib<'ra>],
-        ignore_binding: Option<Decl<'ra>>,
+        ignore_decl: Option<Decl<'ra>>,
         diag_metadata: Option<&DiagMetadata<'_>>,
     ) -> Option<LateDecl<'ra>> {
         let orig_ident = ident;
@@ -353,7 +353,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     parent_scope,
                     Shadowing::Unrestricted,
                     finalize.map(|finalize| Finalize { used: Used::Scope, ..finalize }),
-                    ignore_binding,
+                    ignore_decl,
                     None,
                 )
             {
@@ -371,7 +371,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                         parent_scope,
                         finalize,
                         finalize.is_some(),
-                        ignore_binding,
+                        ignore_decl,
                         None,
                     )
                     .ok()
@@ -399,7 +399,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         parent_scope: &ParentScope<'ra>,
         finalize: Option<Finalize>,
         force: bool,
-        ignore_binding: Option<Decl<'ra>>,
+        ignore_decl: Option<Decl<'ra>>,
         ignore_import: Option<Import<'ra>>,
     ) -> Result<Decl<'ra>, Determinacy> {
         assert!(force || finalize.is_none()); // `finalize` implies `force`
@@ -453,43 +453,41 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     ctxt,
                     scope_set,
                     parent_scope,
-                    // Shadowed bindings don't need to be marked as used or non-speculatively loaded.
+                    // Shadowed decls don't need to be marked as used or non-speculatively loaded.
                     if innermost_result.is_none() { finalize } else { None },
                     force,
-                    ignore_binding,
+                    ignore_decl,
                     ignore_import,
                     &mut extern_prelude_item_binding,
                     &mut extern_prelude_flag_binding,
                 )? {
-                    Ok((binding, flags))
-                        if sub_namespace_match(binding.macro_kinds(), macro_kind) =>
-                    {
+                    Ok((decl, flags)) if sub_namespace_match(decl.macro_kinds(), macro_kind) => {
                         // Below we report various ambiguity errors.
                         // We do not need to report them if we are either in speculative resolution,
                         // or in late resolution when everything is already imported and expanded
                         // and no ambiguities exist.
                         if matches!(finalize, None | Some(Finalize { stage: Stage::Late, .. })) {
-                            return ControlFlow::Break(Ok(binding));
+                            return ControlFlow::Break(Ok(decl));
                         }
 
-                        if let Some((innermost_binding, innermost_flags)) = innermost_result {
+                        if let Some((innermost_decl, innermost_flags)) = innermost_result {
                             // Found another solution, if the first one was "weak", report an error.
                             if this.get_mut().maybe_push_ambiguity(
                                 orig_ident,
                                 parent_scope,
-                                binding,
-                                innermost_binding,
+                                decl,
+                                innermost_decl,
                                 flags,
                                 innermost_flags,
                                 extern_prelude_item_binding,
                                 extern_prelude_flag_binding,
                             ) {
                                 // No need to search for more potential ambiguities, one is enough.
-                                return ControlFlow::Break(Ok(innermost_binding));
+                                return ControlFlow::Break(Ok(innermost_decl));
                             }
                         } else {
                             // Found the first solution.
-                            innermost_result = Some((binding, flags));
+                            innermost_result = Some((decl, flags));
                         }
                     }
                     Ok(_) | Err(Determinacy::Determined) => {}
@@ -507,7 +505,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
 
         // Scope visiting walked all the scopes and maybe found something in one of them.
         match innermost_result {
-            Some((binding, _)) => Ok(binding),
+            Some((decl, _)) => Ok(decl),
             None => Err(Determinacy::determined(determinacy == Determinacy::Determined || force)),
         }
     }
@@ -523,7 +521,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         parent_scope: &ParentScope<'ra>,
         finalize: Option<Finalize>,
         force: bool,
-        ignore_binding: Option<Decl<'ra>>,
+        ignore_decl: Option<Decl<'ra>>,
         ignore_import: Option<Import<'ra>>,
         extern_prelude_item_binding: &mut Option<Decl<'ra>>,
         extern_prelude_flag_binding: &mut Option<Decl<'ra>>,
@@ -531,10 +529,12 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         let ident = Ident::new(orig_ident.name, orig_ident.span.with_ctxt(ctxt));
         let ret = match scope {
             Scope::DeriveHelpers(expn_id) => {
-                if let Some(binding) = self.helper_attrs.get(&expn_id).and_then(|attrs| {
-                    attrs.iter().rfind(|(i, _)| ident == *i).map(|(_, binding)| *binding)
-                }) {
-                    Ok((binding, Flags::empty()))
+                if let Some(decl) = self
+                    .helper_attrs
+                    .get(&expn_id)
+                    .and_then(|attrs| attrs.iter().rfind(|(i, _)| ident == *i).map(|(_, d)| *d))
+                {
+                    Ok((decl, Flags::empty()))
                 } else {
                     Err(Determinacy::Determined)
                 }
@@ -551,12 +551,12 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     ) {
                         Ok((Some(ext), _)) => {
                             if ext.helper_attrs.contains(&ident.name) {
-                                let binding = self.arenas.new_pub_def_decl(
+                                let decl = self.arenas.new_pub_def_decl(
                                     Res::NonMacroAttr(NonMacroAttrKind::DeriveHelperCompat),
                                     derive.span,
                                     LocalExpnId::ROOT,
                                 );
-                                result = Ok((binding, Flags::empty()));
+                                result = Ok((decl, Flags::empty()));
                                 break;
                             }
                         }
@@ -583,18 +583,18 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                             finalize.map(|f| Finalize { used: Used::Scope, ..f }),
                         )
                     };
-                let binding = self.reborrow().resolve_ident_in_module_unadjusted(
+                let decl = self.reborrow().resolve_ident_in_module_unadjusted(
                     module,
                     ident,
                     ns,
                     adjusted_parent_scope,
                     Shadowing::Restricted,
                     adjusted_finalize,
-                    ignore_binding,
+                    ignore_decl,
                     ignore_import,
                 );
-                match binding {
-                    Ok(binding) => {
+                match decl {
+                    Ok(decl) => {
                         if let Some(lint_id) = derive_fallback_lint_id {
                             self.get_mut().lint_buffer.buffer_lint(
                                 PROC_MACRO_DERIVE_RESOLUTION_FALLBACK,
@@ -614,7 +614,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                         } else {
                             Flags::empty()
                         };
-                        Ok((binding, Flags::MODULE | misc_flags))
+                        Ok((decl, Flags::MODULE | misc_flags))
                     }
                     Err(ControlFlow::Continue(determinacy)) => Err(determinacy),
                     Err(ControlFlow::Break(Determinacy::Undetermined)) => {
@@ -625,20 +625,20 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 }
             }
             Scope::MacroUsePrelude => match self.macro_use_prelude.get(&ident.name).cloned() {
-                Some(binding) => Ok((binding, Flags::MISC_FROM_PRELUDE)),
+                Some(decl) => Ok((decl, Flags::MISC_FROM_PRELUDE)),
                 None => Err(Determinacy::determined(
                     self.graph_root.unexpanded_invocations.borrow().is_empty(),
                 )),
             },
             Scope::BuiltinAttrs => match self.builtin_attr_decls.get(&ident.name) {
-                Some(binding) => Ok((*binding, Flags::empty())),
+                Some(decl) => Ok((*decl, Flags::empty())),
                 None => Err(Determinacy::Determined),
             },
             Scope::ExternPreludeItems => {
                 match self.reborrow().extern_prelude_get_item(ident, finalize.is_some()) {
-                    Some(binding) => {
-                        *extern_prelude_item_binding = Some(binding);
-                        Ok((binding, Flags::empty()))
+                    Some(decl) => {
+                        *extern_prelude_item_binding = Some(decl);
+                        Ok((decl, Flags::empty()))
                     }
                     None => Err(Determinacy::determined(
                         self.graph_root.unexpanded_invocations.borrow().is_empty(),
@@ -647,40 +647,39 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             }
             Scope::ExternPreludeFlags => {
                 match self.extern_prelude_get_flag(ident, finalize.is_some()) {
-                    Some(binding) => {
-                        *extern_prelude_flag_binding = Some(binding);
-                        Ok((binding, Flags::empty()))
+                    Some(decl) => {
+                        *extern_prelude_flag_binding = Some(decl);
+                        Ok((decl, Flags::empty()))
                     }
                     None => Err(Determinacy::Determined),
                 }
             }
             Scope::ToolPrelude => match self.registered_tool_decls.get(&ident) {
-                Some(binding) => Ok((*binding, Flags::empty())),
+                Some(decl) => Ok((*decl, Flags::empty())),
                 None => Err(Determinacy::Determined),
             },
             Scope::StdLibPrelude => {
                 let mut result = Err(Determinacy::Determined);
                 if let Some(prelude) = self.prelude
-                    && let Ok(binding) = self.reborrow().resolve_ident_in_module_unadjusted(
+                    && let Ok(decl) = self.reborrow().resolve_ident_in_module_unadjusted(
                         prelude,
                         ident,
                         ns,
                         parent_scope,
                         Shadowing::Unrestricted,
                         None,
-                        ignore_binding,
+                        ignore_decl,
                         ignore_import,
                     )
-                    && (matches!(use_prelude, UsePrelude::Yes)
-                        || self.is_builtin_macro(binding.res()))
+                    && (matches!(use_prelude, UsePrelude::Yes) || self.is_builtin_macro(decl.res()))
                 {
-                    result = Ok((binding, Flags::MISC_FROM_PRELUDE));
+                    result = Ok((decl, Flags::MISC_FROM_PRELUDE));
                 }
 
                 result
             }
             Scope::BuiltinTypes => match self.builtin_type_decls.get(&ident.name) {
-                Some(binding) => {
+                Some(decl) => {
                     if matches!(ident.name, sym::f16)
                         && !self.tcx.features().f16()
                         && !ident.span.allows_unstable(sym::f16)
@@ -707,7 +706,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                         )
                         .emit();
                     }
-                    Ok((*binding, Flags::empty()))
+                    Ok((*decl, Flags::empty()))
                 }
                 None => Err(Determinacy::Determined),
             },
@@ -720,14 +719,14 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         &mut self,
         orig_ident: Ident,
         parent_scope: &ParentScope<'ra>,
-        binding: Decl<'ra>,
-        innermost_binding: Decl<'ra>,
+        decl: Decl<'ra>,
+        innermost_decl: Decl<'ra>,
         flags: Flags,
         innermost_flags: Flags,
         extern_prelude_item_binding: Option<Decl<'ra>>,
         extern_prelude_flag_binding: Option<Decl<'ra>>,
     ) -> bool {
-        let (res, innermost_res) = (binding.res(), innermost_binding.res());
+        let (res, innermost_res) = (decl.res(), innermost_decl.res());
         if res == innermost_res {
             return false;
         }
@@ -744,7 +743,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             span_bug!(orig_ident.span, "impossible inner resolution kind")
         } else if innermost_flags.contains(Flags::MACRO_RULES)
             && flags.contains(Flags::MODULE)
-            && !self.disambiguate_macro_rules_vs_modularized(innermost_binding, binding)
+            && !self.disambiguate_macro_rules_vs_modularized(innermost_decl, decl)
         {
             Some(AmbiguityKind::MacroRulesVsModularized)
         } else if flags.contains(Flags::MACRO_RULES) && innermost_flags.contains(Flags::MODULE) {
@@ -758,9 +757,9 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 "ambiguous scoped macro resolutions with path-based \
                                         scope resolution as first candidate"
             )
-        } else if innermost_binding.is_glob_import() {
+        } else if innermost_decl.is_glob_import() {
             Some(AmbiguityKind::GlobVsOuter)
-        } else if innermost_binding.may_appear_after(parent_scope.expansion, binding) {
+        } else if innermost_decl.may_appear_after(parent_scope.expansion, decl) {
             Some(AmbiguityKind::MoreExpandedVsOuter)
         } else {
             None
@@ -769,9 +768,9 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             // Skip ambiguity errors for extern flag bindings "overridden"
             // by extern item bindings.
             // FIXME: Remove with lang team approval.
-            let issue_145575_hack = Some(binding) == extern_prelude_flag_binding
+            let issue_145575_hack = Some(decl) == extern_prelude_flag_binding
                 && extern_prelude_item_binding.is_some()
-                && extern_prelude_item_binding != Some(innermost_binding);
+                && extern_prelude_item_binding != Some(innermost_decl);
 
             if issue_145575_hack {
                 self.issue_145575_hack_applied = true;
@@ -790,8 +789,8 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 self.ambiguity_errors.push(AmbiguityError {
                     kind,
                     ident: orig_ident,
-                    b1: innermost_binding,
-                    b2: binding,
+                    b1: innermost_decl,
+                    b2: decl,
                     warning: false,
                     misc1: misc(innermost_flags),
                     misc2: misc(flags),
@@ -823,7 +822,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         ns: Namespace,
         parent_scope: &ParentScope<'ra>,
         finalize: Option<Finalize>,
-        ignore_binding: Option<Decl<'ra>>,
+        ignore_decl: Option<Decl<'ra>>,
         ignore_import: Option<Import<'ra>>,
     ) -> Result<Decl<'ra>, Determinacy> {
         let tmp_parent_scope;
@@ -849,7 +848,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             ns,
             adjusted_parent_scope,
             finalize,
-            ignore_binding,
+            ignore_decl,
             ignore_import,
         )
     }
@@ -863,7 +862,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         ns: Namespace,
         parent_scope: &ParentScope<'ra>,
         finalize: Option<Finalize>,
-        ignore_binding: Option<Decl<'ra>>,
+        ignore_decl: Option<Decl<'ra>>,
         ignore_import: Option<Import<'ra>>,
     ) -> Result<Decl<'ra>, Determinacy> {
         match module {
@@ -875,7 +874,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     parent_scope,
                     Shadowing::Unrestricted,
                     finalize,
-                    ignore_binding,
+                    ignore_decl,
                     ignore_import,
                 )
                 .map_err(|determinacy| determinacy.into_value()),
@@ -885,7 +884,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 parent_scope,
                 finalize,
                 finalize.is_some(),
-                ignore_binding,
+                ignore_decl,
                 ignore_import,
             ),
             ModuleOrUniformRoot::ExternPrelude => {
@@ -898,7 +897,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                         parent_scope,
                         finalize,
                         finalize.is_some(),
-                        ignore_binding,
+                        ignore_decl,
                         ignore_import,
                     )
                 }
@@ -921,7 +920,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     parent_scope,
                     finalize,
                     finalize.is_some(),
-                    ignore_binding,
+                    ignore_decl,
                     ignore_import,
                 )
             }
@@ -937,9 +936,9 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         parent_scope: &ParentScope<'ra>,
         shadowing: Shadowing,
         finalize: Option<Finalize>,
-        // This binding should be ignored during in-module resolution, so that we don't get
+        // This declaration should be ignored during in-module resolution, so that we don't get
         // "self-confirming" import resolutions during import validation and checking.
-        ignore_binding: Option<Decl<'ra>>,
+        ignore_decl: Option<Decl<'ra>>,
         ignore_import: Option<Import<'ra>>,
     ) -> Result<Decl<'ra>, ControlFlow<Determinacy, Determinacy>> {
         let res = self.reborrow().resolve_ident_in_module_non_globs_unadjusted(
@@ -949,7 +948,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             parent_scope,
             shadowing,
             finalize,
-            ignore_binding,
+            ignore_decl,
             ignore_import,
         );
 
@@ -965,7 +964,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             parent_scope,
             shadowing,
             finalize,
-            ignore_binding,
+            ignore_decl,
             ignore_import,
         )
     }
@@ -979,7 +978,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         parent_scope: &ParentScope<'ra>,
         shadowing: Shadowing,
         finalize: Option<Finalize>,
-        ignore_binding: Option<Decl<'ra>>,
+        ignore_decl: Option<Decl<'ra>>,
         ignore_import: Option<Import<'ra>>,
     ) -> Result<Decl<'ra>, ControlFlow<Determinacy, Determinacy>> {
         let key = BindingKey::new(ident, ns);
@@ -991,13 +990,13 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             .try_borrow_mut_unchecked()
             .map_err(|_| ControlFlow::Continue(Determined))?;
 
-        let binding = resolution.non_glob_binding.filter(|b| Some(*b) != ignore_binding);
+        let binding = resolution.non_glob_decl.filter(|b| Some(*b) != ignore_decl);
 
         if let Some(finalize) = finalize {
             return self.get_mut().finalize_module_binding(
                 ident,
                 binding,
-                if resolution.non_glob_binding.is_some() { resolution.glob_binding } else { None },
+                if resolution.non_glob_decl.is_some() { resolution.glob_decl } else { None },
                 parent_scope,
                 module,
                 finalize,
@@ -1017,7 +1016,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             None,
             ns,
             ignore_import,
-            ignore_binding,
+            ignore_decl,
             parent_scope,
         ) {
             return Err(ControlFlow::Break(Undetermined));
@@ -1041,7 +1040,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         parent_scope: &ParentScope<'ra>,
         shadowing: Shadowing,
         finalize: Option<Finalize>,
-        ignore_binding: Option<Decl<'ra>>,
+        ignore_decl: Option<Decl<'ra>>,
         ignore_import: Option<Import<'ra>>,
     ) -> Result<Decl<'ra>, ControlFlow<Determinacy, Determinacy>> {
         let key = BindingKey::new(ident, ns);
@@ -1053,13 +1052,13 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             .try_borrow_mut_unchecked()
             .map_err(|_| ControlFlow::Continue(Determined))?;
 
-        let binding = resolution.glob_binding.filter(|b| Some(*b) != ignore_binding);
+        let binding = resolution.glob_decl.filter(|b| Some(*b) != ignore_decl);
 
         if let Some(finalize) = finalize {
             return self.get_mut().finalize_module_binding(
                 ident,
                 binding,
-                if resolution.non_glob_binding.is_some() { resolution.glob_binding } else { None },
+                if resolution.non_glob_decl.is_some() { resolution.glob_decl } else { None },
                 parent_scope,
                 module,
                 finalize,
@@ -1074,7 +1073,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             binding,
             ns,
             ignore_import,
-            ignore_binding,
+            ignore_decl,
             parent_scope,
         ) {
             return Err(ControlFlow::Break(Undetermined));
@@ -1145,7 +1144,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 adjusted_parent_scope,
                 Shadowing::Unrestricted,
                 None,
-                ignore_binding,
+                ignore_decl,
                 ignore_import,
             );
 
@@ -1187,7 +1186,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             if report_private {
                 self.privacy_errors.push(PrivacyError {
                     ident,
-                    binding,
+                    decl: binding,
                     dedup_span: path_span,
                     outermost_res: None,
                     source: None,
@@ -1268,7 +1267,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         binding: Option<Decl<'ra>>,
         ns: Namespace,
         ignore_import: Option<Import<'ra>>,
-        ignore_binding: Option<Decl<'ra>>,
+        ignore_decl: Option<Decl<'ra>>,
         parent_scope: &ParentScope<'ra>,
     ) -> bool {
         for single_import in &resolution.single_imports {
@@ -1278,7 +1277,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             if !self.is_accessible_from(single_import.vis, parent_scope.module) {
                 continue;
             }
-            if let Some(ignored) = ignore_binding
+            if let Some(ignored) = ignore_decl
                 && let DeclKind::Import { import, .. } = ignored.kind
                 && import == *single_import
             {
@@ -1288,13 +1287,13 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             let Some(module) = single_import.imported_module.get() else {
                 return true;
             };
-            let ImportKind::Single { source, target, bindings, .. } = &single_import.kind else {
+            let ImportKind::Single { source, target, decls, .. } = &single_import.kind else {
                 unreachable!();
             };
             if source != target {
-                if bindings.iter().all(|binding| binding.get().decl().is_none()) {
+                if decls.iter().all(|d| d.get().decl().is_none()) {
                     return true;
-                } else if bindings[ns].get().decl().is_none() && binding.is_some() {
+                } else if decls[ns].get().decl().is_none() && binding.is_some() {
                     return true;
                 }
             }
@@ -1305,7 +1304,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 ns,
                 &single_import.parent_scope,
                 None,
-                ignore_binding,
+                ignore_decl,
                 ignore_import,
             ) {
                 Err(Determined) => continue,
@@ -1686,7 +1685,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         opt_ns: Option<Namespace>, // `None` indicates a module path in import
         parent_scope: &ParentScope<'ra>,
         finalize: Option<Finalize>,
-        ignore_binding: Option<Decl<'ra>>,
+        ignore_decl: Option<Decl<'ra>>,
         ignore_import: Option<Import<'ra>>,
     ) -> PathResult<'ra> {
         self.resolve_path_with_ribs(
@@ -1696,7 +1695,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             None,
             finalize,
             None,
-            ignore_binding,
+            ignore_decl,
             ignore_import,
             None,
         )
@@ -1710,7 +1709,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         source: Option<PathSource<'_, '_, '_>>,
         finalize: Option<Finalize>,
         ribs: Option<&PerNS<Vec<Rib<'ra>>>>,
-        ignore_binding: Option<Decl<'ra>>,
+        ignore_decl: Option<Decl<'ra>>,
         ignore_import: Option<Import<'ra>>,
         diag_metadata: Option<&DiagMetadata<'_>>,
     ) -> PathResult<'ra> {
@@ -1837,7 +1836,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     ns,
                     parent_scope,
                     finalize,
-                    ignore_binding,
+                    ignore_decl,
                     ignore_import,
                 )
             } else if let Some(ribs) = ribs
@@ -1850,7 +1849,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     parent_scope,
                     finalize,
                     &ribs[ns],
-                    ignore_binding,
+                    ignore_decl,
                     diag_metadata,
                 ) {
                     // we found a locally-imported or available item/module
@@ -1872,7 +1871,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     parent_scope,
                     finalize,
                     finalize.is_some(),
-                    ignore_binding,
+                    ignore_decl,
                     ignore_import,
                 )
             };
@@ -1972,7 +1971,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                                 opt_ns,
                                 parent_scope,
                                 ribs,
-                                ignore_binding,
+                                ignore_decl,
                                 ignore_import,
                                 module,
                                 segment_idx,
