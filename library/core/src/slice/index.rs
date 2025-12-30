@@ -32,8 +32,6 @@ where
     }
 }
 
-#[cold]
-#[inline(never)]
 #[track_caller]
 #[rustc_panic_entrypoint]
 const fn slice_index_fail(start: usize, end: usize, len: usize) -> ! {

@@ -1388,8 +1388,6 @@ pub const fn can_not_overflow<T>(radix: u32, is_signed_ty: bool, digits: &[u8]) 
     radix <= 16 && digits.len() <= size_of::<T>() * 2 - is_signed_ty as usize
 }
 
-#[cold]
-#[inline(never)]
 #[track_caller]
 #[rustc_panic_entrypoint]
 const fn from_ascii_radix_panic(radix: u32) -> ! {

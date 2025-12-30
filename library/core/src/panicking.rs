@@ -49,8 +49,6 @@ compile_error!(
 /// site as much as possible (so that `panic!()` has as low an impact
 /// on (e.g.) the inlining of other functions as possible), by moving
 /// the actual formatting into this shared place.
-#[inline(never)]
-#[cold]
 #[track_caller]
 #[lang = "panic_fmt"] // needed for const-evaluated panics
 #[rustc_do_not_const_check] // hooked by const-eval
@@ -78,8 +76,6 @@ pub const fn panic_fmt(fmt: fmt::Arguments<'_>) -> ! {
 /// Like `panic_fmt`, but for non-unwinding panics.
 ///
 /// Has to be a separate function so that it can carry the `rustc_nounwind` attribute.
-#[inline(never)]
-#[cold]
 #[track_caller]
 // This attribute has the key side-effect that if the panic handler ignores `can_unwind`
 // and unwinds anyway, we will hit the "unwinding out of nounwind function" guard,
@@ -120,9 +116,6 @@ pub const fn panic_nounwind_fmt(fmt: fmt::Arguments<'_>, force_no_backtrace: boo
 // above.
 
 /// The underlying implementation of core's `panic!` macro when no formatting is used.
-// Never inline to avoid code bloat at the call sites as much as possible.
-#[inline(never)]
-#[cold]
 #[track_caller]
 #[rustc_const_stable_indirect] // must follow stable const rules since it is exposed to stable
 #[lang = "panic"] // used by lints and miri for panics
@@ -154,8 +147,6 @@ macro_rules! panic_const {
     ($($lang:ident = $message:expr,)+) => {
         $(
             /// This is a panic called with a message that's a result of a MIR-produced Assert.
-            #[cold]
-            #[inline(never)]
             #[track_caller]
             #[rustc_const_stable_indirect] // must follow stable const rules since it is exposed to stable
             #[lang = stringify!($lang)]
@@ -206,8 +197,6 @@ pub mod panic_const {
 
 /// Like `panic`, but without unwinding and track_caller to reduce the impact on codesize on the caller.
 /// If you want `#[track_caller]` for nicer errors, call `panic_nounwind_fmt` directly.
-#[inline(never)]
-#[cold]
 #[lang = "panic_nounwind"] // needed by codegen for non-unwinding panics
 #[rustc_nounwind]
 #[rustc_const_stable_indirect] // must follow stable const rules since it is exposed to stable
@@ -217,8 +206,6 @@ pub const fn panic_nounwind(expr: &'static str) -> ! {
 }
 
 /// Like `panic_nounwind`, but also inhibits showing a backtrace.
-#[inline(never)]
-#[cold]
 #[rustc_nounwind]
 #[rustc_panic_entrypoint]
 pub fn panic_nounwind_nobacktrace(expr: &'static str) -> ! {
@@ -251,8 +238,6 @@ pub const fn panic_display<T: fmt::Display>(x: &T) -> ! {
     panic_fmt(format_args!("{}", *x));
 }
 
-#[inline(never)]
-#[cold]
 #[rustc_panic_entrypoint]
 #[track_caller]
 #[lang = "panic_bounds_check"] // needed by codegen for panic on OOB array/slice access
@@ -260,8 +245,6 @@ fn panic_bounds_check(index: usize, len: usize) -> ! {
     panic!("index out of bounds: the len is {len} but the index is {index}")
 }
 
-#[inline(never)]
-#[cold]
 #[track_caller]
 #[lang = "panic_misaligned_pointer_dereference"] // needed by codegen for panic on misaligned pointer deref
 #[rustc_nounwind] // `CheckAlignment` MIR pass requires this function to never unwind
@@ -275,8 +258,6 @@ fn panic_misaligned_pointer_dereference(required: usize, found: usize) -> ! {
     )
 }
 
-#[cold]
-#[inline(never)]
 #[rustc_panic_entrypoint]
 #[track_caller]
 #[lang = "panic_null_pointer_dereference"] // needed by codegen for panic on null pointer deref
@@ -288,8 +269,6 @@ fn panic_null_pointer_dereference() -> ! {
     )
 }
 
-#[inline(never)]
-#[cold]
 #[track_caller]
 #[lang = "panic_invalid_enum_construction"] // needed by codegen for panic on invalid enum construction.
 #[rustc_nounwind] // `CheckEnums` MIR pass requires this function to never unwind
@@ -308,8 +287,6 @@ fn panic_invalid_enum_construction(source: u128) -> ! {
 ///
 /// This function is called directly by the codegen backend, and must not have
 /// any extra arguments (including those synthesized by track_caller).
-#[inline(never)]
-#[cold]
 #[lang = "panic_cannot_unwind"] // needed by codegen for panic in nounwind function
 #[rustc_nounwind]
 #[rustc_panic_entrypoint]
@@ -325,8 +302,6 @@ fn panic_cannot_unwind() -> ! {
 ///
 /// This function is called directly by the codegen backend, and must not have
 /// any extra arguments (including those synthesized by track_caller).
-#[inline(never)]
-#[cold]
 #[lang = "panic_in_cleanup"] // needed by codegen for panic in nounwind function
 #[rustc_nounwind]
 #[rustc_panic_entrypoint]
@@ -360,8 +335,6 @@ pub enum AssertKind {
 }
 
 /// Internal function for `assert_eq!` and `assert_ne!` macros
-#[inline(never)]
-#[cold]
 #[track_caller]
 #[doc(hidden)]
 #[rustc_panic_entrypoint]
@@ -379,8 +352,6 @@ where
 }
 
 /// Internal function for `assert_match!`
-#[inline(never)]
-#[cold]
 #[track_caller]
 #[doc(hidden)]
 #[rustc_panic_entrypoint]
@@ -400,9 +371,6 @@ pub fn assert_matches_failed<T: fmt::Debug + ?Sized>(
 }
 
 /// Non-generic version of the above functions, to avoid code bloat.
-#[inline(never)]
-#[cold]
-#[optimize(size)]
 #[track_caller]
 #[allow(missing_panic_entrypoint)]
 fn assert_failed_inner(

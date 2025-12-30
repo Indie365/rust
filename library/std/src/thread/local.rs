@@ -429,7 +429,6 @@ impl Error for AccessError {}
 
 // This ensures the panicking code is outlined from `with` for `LocalKey`.
 #[track_caller]
-#[cold]
 #[rustc_panic_entrypoint]
 fn panic_access_error(err: AccessError) -> ! {
     panic!("cannot access a Thread Local Storage value during or after destruction: {err:?}")

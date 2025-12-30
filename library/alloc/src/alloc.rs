@@ -394,8 +394,6 @@ unsafe extern "Rust" {
 #[stable(feature = "global_alloc", since = "1.28.0")]
 #[rustc_const_unstable(feature = "const_alloc_error", issue = "92523")]
 #[cfg(not(no_global_oom_handling))]
-#[cold]
-#[optimize(size)]
 #[rustc_panic_entrypoint]
 pub const fn handle_alloc_error(layout: Layout) -> ! {
     #[inline]

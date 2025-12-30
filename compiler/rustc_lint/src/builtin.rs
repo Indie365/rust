@@ -25,11 +25,11 @@ use rustc_attr_parsing::AttributeParser;
 use rustc_errors::{Applicability, LintDiagnostic};
 use rustc_feature::GateIssue;
 use rustc_hir as hir;
-use rustc_hir::attrs::{AttributeKind, DocAttribute, InlineAttr};
+use rustc_hir::attrs::{AttributeKind, DocAttribute};
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LocalDefId};
 use rustc_hir::intravisit::FnKind as HirFnKind;
-use rustc_hir::{AttrPath, Body, FnDecl, ImplItemImplKind, PatKind, PredicateOrigin, find_attr};
+use rustc_hir::{Body, FnDecl, ImplItemImplKind, PatKind, PredicateOrigin, find_attr};
 use rustc_middle::bug;
 use rustc_middle::lint::LevelAndSource;
 use rustc_middle::ty::layout::LayoutOf;
@@ -3183,103 +3183,6 @@ impl EarlyLintPass for SpecialModuleName {
                     ),
                     _ => continue,
                 }
-            }
-        }
-    }
-}
-
-declare_lint! {
-    /// The `missing_panic_entrypoint` lint detects forgotten use of #[rustc_panic_entrypoint]
-    ///
-    /// ### Example
-    ///
-    /// ```rust,compile_fail
-    /// # #![cfg(not(bootstrap))]
-    /// #[deny(missing_panic_entrypoint)]
-    /// pub fn panic_wrapper() -> ! {
-    ///     panic!("ouch!")
-    /// }
-    /// ```
-    ///
-    /// {{produces}}
-    ///
-    /// ### Explanation
-    ///
-    /// This lint is intended to ensure that panic=immediate-abort can function as designed,
-    /// because it uses #[rustc_panic_entrypoint] to locate functions that should be outlined
-    /// for other panic modes, and be deleted entirely when immediate-abort is enabled.
-    pub MISSING_PANIC_ENTRYPOINT,
-    Allow,
-    "detects missing #[rustc_panic_entrypoint]",
-}
-
-#[derive(Default)]
-pub struct MissingPanicEntrypoint;
-
-impl_lint_pass!(MissingPanicEntrypoint => [MISSING_PANIC_ENTRYPOINT]);
-
-fn has_panic_entrypoint(attrs: &[hir::Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        if let hir::Attribute::Unparsed(box hir::AttrItem {
-            path: AttrPath { segments, .. }, ..
-        }) = attr
-        {
-            if segments[0].name == sym::rustc_panic_entrypoint {
-                return true;
-            }
-        }
-        false
-    })
-}
-
-fn has_inline_encouragement(attrs: &[hir::Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        matches!(
-            attr,
-            hir::Attribute::Parsed(hir::attrs::AttributeKind::Inline(
-                InlineAttr::Hint | InlineAttr::Always | InlineAttr::Force { .. },
-                _
-            ))
-        )
-    })
-}
-
-fn has_rustc_intrinsic(attrs: &[hir::Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        if let hir::Attribute::Unparsed(box hir::AttrItem {
-            path: AttrPath { segments, .. }, ..
-        }) = attr
-        {
-            if segments[0].name == sym::rustc_intrinsic {
-                return true;
-            }
-        }
-        false
-    })
-}
-
-impl<'tcx> LateLintPass<'tcx> for MissingPanicEntrypoint {
-    fn check_fn(
-        &mut self,
-        cx: &LateContext<'tcx>,
-        _: HirFnKind<'tcx>,
-        fn_decl: &'tcx FnDecl<'tcx>,
-        _: &'tcx Body<'tcx>,
-        span: Span,
-        def_id: LocalDefId,
-    ) {
-        if matches!(fn_decl.output, hir::FnRetTy::Return(hir::Ty { kind: hir::TyKind::Never, .. }))
-        {
-            let attrs = cx.tcx.hir_attrs(cx.tcx.local_def_id_to_hir_id(def_id));
-            if has_rustc_intrinsic(attrs) {
-                return;
-            }
-            if !has_inline_encouragement(attrs) && !has_panic_entrypoint(attrs) {
-                cx.emit_span_lint(
-                    MISSING_PANIC_ENTRYPOINT,
-                    span,
-                    crate::lints::MissingPanicEntrypoint,
-                );
             }
         }
     }

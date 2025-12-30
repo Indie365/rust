@@ -840,8 +840,6 @@ unsafe fn bidirectional_merge<T: FreezeMarker, F: FnMut(&T, &T) -> bool>(
     }
 }
 
-#[cold]
-#[inline(never)]
 #[track_caller]
 #[rustc_panic_entrypoint]
 fn panic_on_ord_violation() -> ! {

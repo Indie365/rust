@@ -712,9 +712,6 @@ pub fn panic_handler(info: &core::panic::PanicInfo<'_>) -> ! {
 #[cfg_attr(not(any(test, doctest)), lang = "begin_panic")]
 // lang item for CTFE panic support
 // never inline to avoid code bloat at the call sites as much as possible
-#[cold]
-#[inline(never)]
-#[optimize(size)]
 #[track_caller]
 #[rustc_do_not_const_check] // hooked by const-eval
 #[rustc_panic_entrypoint]
@@ -876,7 +873,6 @@ pub fn resume_unwind(payload: Box<dyn Any + Send>) -> ! {
 
 /// A function with a fixed suffix (through `rustc_std_internal_symbol`)
 /// on which to slap yer breakpoints.
-#[inline(never)]
 #[cfg_attr(not(test), rustc_std_internal_symbol)]
 #[rustc_panic_entrypoint]
 fn rust_panic(msg: &mut dyn PanicPayload) -> ! {

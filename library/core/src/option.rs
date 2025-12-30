@@ -2191,8 +2191,6 @@ impl<T, E> Option<Result<T, E>> {
     }
 }
 
-#[cold]
-#[inline(never)]
 #[track_caller]
 #[rustc_panic_entrypoint]
 const fn unwrap_failed() -> ! {
@@ -2200,8 +2198,6 @@ const fn unwrap_failed() -> ! {
 }
 
 // This is a separate function to reduce the code size of .expect() itself.
-#[cold]
-#[inline(never)]
 #[track_caller]
 #[rustc_panic_entrypoint]
 const fn expect_failed(msg: &str) -> ! {

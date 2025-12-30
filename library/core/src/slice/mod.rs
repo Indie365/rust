@@ -5134,8 +5134,6 @@ impl [f64] {
 const unsafe fn copy_from_slice_impl<T: Clone>(dest: &mut [T], src: &[T]) {
     // The panic code path was put into a cold function to not bloat the
     // call site.
-    #[cold]
-    #[inline(never)]
     #[track_caller]
     #[rustc_panic_entrypoint]
     const fn len_mismatch_fail(dst_len: usize, src_len: usize) -> ! {

@@ -885,8 +885,6 @@ impl Display for BorrowMutError {
 
 // This ensures the panicking code is outlined from `borrow_mut` for `RefCell`.
 #[track_caller]
-#[cold]
-#[inline(never)]
 #[rustc_panic_entrypoint]
 const fn panic_already_borrowed(err: BorrowMutError) -> ! {
     const_panic!(
@@ -898,8 +896,6 @@ const fn panic_already_borrowed(err: BorrowMutError) -> ! {
 
 // This ensures the panicking code is outlined from `borrow` for `RefCell`.
 #[track_caller]
-#[cold]
-#[inline(never)]
 #[rustc_panic_entrypoint]
 const fn panic_already_mutably_borrowed(err: BorrowError) -> ! {
     const_panic!(
