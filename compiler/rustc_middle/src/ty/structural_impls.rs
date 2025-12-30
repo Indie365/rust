@@ -69,7 +69,7 @@ impl fmt::Debug for ty::BoundRegionKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             ty::BoundRegionKind::Anon => write!(f, "BrAnon"),
-            ty::BoundRegionKind::NamedAnon(name) => {
+            ty::BoundRegionKind::NamedForPrinting(name) => {
                 write!(f, "BrNamedAnon({name})")
             }
             ty::BoundRegionKind::Named(did) => {

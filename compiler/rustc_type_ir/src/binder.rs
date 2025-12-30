@@ -325,7 +325,7 @@ impl<I: Interner> TypeVisitor<I> for ValidateBoundVars<I> {
             ty::ConstKind::Bound(debruijn, bound_const)
                 if debruijn == ty::BoundVarIndexKind::Bound(self.binder_index) =>
             {
-                let idx = bound_const.var().as_usize();
+                let idx = <BoundConst as BoundVarLike<I>>::var(bound_const).as_usize();
                 if self.bound_vars.len() <= idx {
                     panic!("Not enough bound vars: {:?} not found in {:?}", c, self.bound_vars);
                 }
@@ -956,10 +956,11 @@ pub enum BoundVarIndexKind {
 /// identified by both a universe, as well as a name residing within that universe. Distinct bound
 /// regions/types/consts within the same universe simply have an unknown relationship to one
 /// another.
-#[derive_where(Clone, PartialEq, Ord, Hash; I: Interner, T)]
+#[derive_where(Clone, Ord, Hash; I: Interner, T)]
 #[derive_where(PartialOrd; I: Interner, T: Ord)]
 #[derive_where(Copy; I: Interner, T: Copy, T)]
 #[derive_where(Eq; T)]
+#[derive_where(PartialEq; T)]
 #[derive(TypeVisitable_Generic, TypeFoldable_Generic)]
 #[cfg_attr(
     feature = "nightly",
@@ -1004,8 +1005,76 @@ where
     }
 }
 
-#[derive_where(Clone, PartialEq, Ord, Eq, Hash; I: Interner)]
-#[derive_where(PartialOrd; I: Interner)]
+#[derive_where(Clone, PartialEq, Eq, Debug, Hash; I: Interner)]
+#[derive_where(Copy; I: Interner)]
+#[cfg_attr(
+    feature = "nightly",
+    derive(Encodable_NoContext, Decodable_NoContext, HashStable_NoContext)
+)]
+pub enum BoundRegionKind<I: Interner> {
+    /// An anonymous region parameter for a given fn (&T)
+    Anon,
+
+    /// An anonymous region parameter with a `Symbol` name.
+    ///
+    /// Used to give late-bound regions names for things like pretty printing.
+    NamedForPrinting(I::Symbol),
+
+    /// Late-bound regions that appear in the AST.
+    Named(I::DefId),
+
+    /// Anonymous region for the implicit env pointer parameter
+    /// to a closure
+    ClosureEnv,
+}
+
+#[derive_where(Clone, PartialEq, Eq, Debug, Hash; I: Interner)]
+#[derive_where(Copy; I: Interner)]
+#[cfg_attr(
+    feature = "nightly",
+    derive(Encodable_NoContext, Decodable_NoContext, HashStable_NoContext)
+)]
+pub enum BoundTyKind<I: Interner> {
+    Anon,
+    Param(I::DefId),
+}
+
+#[derive_where(Clone, PartialEq, Eq, Debug, Hash; I: Interner)]
+#[derive_where(Copy; I: Interner)]
+#[cfg_attr(
+    feature = "nightly",
+    derive(Encodable_NoContext, Decodable_NoContext, HashStable_NoContext)
+)]
+pub enum BoundVariableKind<I: Interner> {
+    Ty(BoundTyKind<I>),
+    Region(BoundRegionKind<I>),
+    Const,
+}
+
+impl<I: Interner> BoundVariableKind<I> {
+    pub fn expect_region(self) -> BoundRegionKind<I> {
+        match self {
+            BoundVariableKind::Region(lt) => lt,
+            _ => panic!("expected a region, but found another kind"),
+        }
+    }
+
+    pub fn expect_ty(self) -> BoundTyKind<I> {
+        match self {
+            BoundVariableKind::Ty(ty) => ty,
+            _ => panic!("expected a type, but found another kind"),
+        }
+    }
+
+    pub fn expect_const(self) {
+        match self {
+            BoundVariableKind::Const => (),
+            _ => panic!("expected a const, but found another kind"),
+        }
+    }
+}
+
+#[derive_where(Clone, PartialEq, Eq, Hash; I: Interner)]
 #[derive_where(Copy; I: Interner)]
 #[cfg_attr(
     feature = "nightly",
@@ -1013,7 +1082,22 @@ where
 )]
 pub struct BoundRegion<I: Interner> {
     pub var: ty::BoundVar,
-    pub kind: I::BoundRegionKind,
+    pub kind: BoundRegionKind<I>,
+}
+
+impl<I: Interner> core::fmt::Debug for BoundRegion<I> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.kind {
+            BoundRegionKind::Anon => write!(f, "{:?}", self.var),
+            BoundRegionKind::ClosureEnv => write!(f, "{:?}.Env", self.var),
+            BoundRegionKind::Named(def) => {
+                write!(f, "{:?}.Named({:?})", self.var, def)
+            }
+            BoundRegionKind::NamedForPrinting(symbol) => {
+                write!(f, "{:?}.NamedAnon({:?})", self.var, symbol)
+            }
+        }
+    }
 }
 
 impl<I: Interner> BoundVarLike<I> for BoundRegion<I> {
@@ -1021,12 +1105,8 @@ impl<I: Interner> BoundVarLike<I> for BoundRegion<I> {
         self.var
     }
 
-    fn assert_eq<T: BoundVariableKindLike<I>>(self, var: T) {
+    fn assert_eq(self, var: BoundVariableKind<I>) {
         assert_eq!(self.kind, var.expect_region())
-    }
-
-    fn new(var: ty::BoundVar, kind: I::BoundRegionKind) -> Self {
-        Self { var, kind }
     }
 }
 
@@ -1051,14 +1131,12 @@ impl<I: Interner> PlaceholderLike<I> for PlaceholderRegion<I> {
         ty::Placeholder::new(ui, bound)
     }
 
-    // This is a Problem. I think that `I::BoundRegionKind`
-    fn new_anon<T>(ui: UniverseIndex, var: ty::BoundVar, kind: I::BoundRegionKind) -> Self {
-        ty::Placeholder::new(ui, BoundRegion { var, kind })
+    fn new_anon(ui: UniverseIndex, var: ty::BoundVar) -> Self {
+        ty::Placeholder::new(ui, BoundRegion { var, kind: BoundRegionKind::Anon })
     }
 }
 
-#[derive_where(Clone, PartialEq, Ord, Hash; I: Interner)]
-#[derive_where(PartialOrd; I: Interner)]
+#[derive_where(Clone, PartialEq, Debug, Eq, Hash; I: Interner)]
 #[derive_where(Copy; I: Interner)]
 #[cfg_attr(
     feature = "nightly",
@@ -1066,7 +1144,7 @@ impl<I: Interner> PlaceholderLike<I> for PlaceholderRegion<I> {
 )]
 pub struct BoundTy<I: Interner> {
     pub var: ty::BoundVar,
-    pub kind: I::BoundTyKind,
+    pub kind: BoundTyKind<I>,
 }
 
 impl<I: Interner> BoundVarLike<I> for BoundTy<I> {
@@ -1074,12 +1152,8 @@ impl<I: Interner> BoundVarLike<I> for BoundTy<I> {
         self.var
     }
 
-    fn assert_eq<T: BoundVariableKindLike<I>>(self, var: T) {
+    fn assert_eq(self, var: BoundVariableKind<I>) {
         assert_eq!(self.kind, var.expect_ty())
-    }
-
-    fn new(var: ty::BoundVar, kind: I::BoundRegionKind) -> Self {
-        Self { var, kind }
     }
 }
 
@@ -1104,8 +1178,8 @@ impl<I: Interner> PlaceholderLike<I> for PlaceholderType<I> {
         ty::Placeholder::new(ui, bound)
     }
 
-    fn new_anon(ui: UniverseIndex, var: ty::BoundVar, kind: I::BoundRegionKind) -> Self {
-        ty::Placeholder::new(ui, BoundTy { var, kind })
+    fn new_anon(ui: UniverseIndex, var: ty::BoundVar) -> Self {
+        ty::Placeholder::new(ui, BoundTy { var, kind: BoundTyKind::Anon })
     }
 }
 
@@ -1123,12 +1197,8 @@ impl<I: Interner> BoundVarLike<I> for BoundConst {
         self.var
     }
 
-    fn assert_eq<T: BoundVariableKindLike<I>>(self, var: T) {
+    fn assert_eq(self, var: BoundVariableKind<I>) {
         var.expect_const()
-    }
-
-    fn new(var: ty::BoundVar, _kind: I::BoundRegionKind) -> Self {
-        Self { var }
     }
 }
 
@@ -1153,7 +1223,7 @@ impl<I: Interner> PlaceholderLike<I> for PlaceholderConst<I> {
         ty::Placeholder::new(ui, bound)
     }
 
-    fn new_anon(ui: UniverseIndex, var: ty::BoundVar, _kind: I::BoundRegionKind) -> Self {
+    fn new_anon(ui: UniverseIndex, var: ty::BoundVar) -> Self {
         ty::Placeholder::new(ui, BoundConst { var })
     }
 }

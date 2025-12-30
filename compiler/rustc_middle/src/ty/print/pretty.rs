@@ -2815,7 +2815,7 @@ impl<'tcx> FmtPrinter<'_, 'tcx> {
                     (name, br.kind)
                 } else {
                     let name = next_name(self);
-                    (name, ty::BoundRegionKind::NamedAnon(name))
+                    (name, ty::BoundRegionKind::NamedForPrinting(name))
                 };
 
                 if let Some(lt_idx) = lifetime_idx {
@@ -3276,7 +3276,7 @@ define_print! {
         self.term.print(p)?;
     }
 
-    ty::PlaceholderType<TyCtxt<'tcx>> {
+    ty::PlaceholderType<'tcx> {
         match self.bound.kind {
             ty::BoundTyKind::Anon => write!(p, "{self:?}")?,
             ty::BoundTyKind::Param(def_id) => match p.should_print_verbose() {

@@ -34,7 +34,9 @@ impl<'tcx> NiceRegionError<'_, 'tcx> {
                         (Some(self.tcx().def_span(def_id)), Some(self.tcx().item_name(def_id)))
                     }
                     ty::BoundRegionKind::Anon | ty::BoundRegionKind::ClosureEnv => (None, None),
-                    ty::BoundRegionKind::NamedAnon(_) => bug!("only used for pretty printing"),
+                    ty::BoundRegionKind::NamedForPrinting(_) => {
+                        bug!("only used for pretty printing")
+                    }
                 };
                 let (sup_span, sup_symbol) = match *sup_name {
                     ty::BoundRegionKind::Named(def_id) => {

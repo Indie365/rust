@@ -13,7 +13,10 @@ use crate::fold::{TypeFoldable, TypeSuperFoldable};
 use crate::relate::Relate;
 use crate::solve::{AdtDestructorKind, SizedTraitKind};
 use crate::visit::{Flags, TypeSuperVisitable, TypeVisitable, TypeVisitableExt};
-use crate::{self as ty, CollectAndApply, Interner, PlaceholderRegion, UpcastFrom};
+use crate::{
+    self as ty, BoundRegion, BoundVariableKind, CollectAndApply, Interner, PlaceholderRegion,
+    UpcastFrom,
+};
 
 pub trait Ty<I: Interner<Ty = Self>>:
     Copy
@@ -228,7 +231,7 @@ pub trait Region<I: Interner<Region = Self>>:
     + Flags
     + Relate<I>
 {
-    fn new_bound(interner: I, debruijn: ty::DebruijnIndex, var: I::BoundRegion) -> Self;
+    fn new_bound(interner: I, debruijn: ty::DebruijnIndex, var: BoundRegion<I>) -> Self;
 
     fn new_anon_bound(interner: I, debruijn: ty::DebruijnIndex, var: ty::BoundVar) -> Self;
 
@@ -550,7 +553,7 @@ pub trait PlaceholderLike<I: Interner>: Copy + Debug + Hash + Eq {
 
     type Bound: BoundVarLike<I>;
     fn new(ui: ty::UniverseIndex, bound: Self::Bound) -> Self;
-    fn new_anon<T>(ui: ty::UniverseIndex, var: ty::BoundVar, anon_kind: T) -> Self;
+    fn new_anon(ui: ty::UniverseIndex, var: ty::BoundVar) -> Self;
     fn with_updated_universe(self, universe: ty::UniverseIndex) -> Self;
 }
 
@@ -602,17 +605,7 @@ pub trait IntoKind {
 pub trait BoundVarLike<I: Interner>: Copy + Debug + Hash + Eq {
     fn var(self) -> ty::BoundVar;
 
-    fn assert_eq<T: BoundVariableKindLike<I>>(self, var: T);
-
-    fn new(var: ty::BoundVar, kind: I::BoundRegionKind) -> Self;
-}
-
-pub trait BoundVariableKindLike<I: Interner>: Copy + Debug + Hash + Eq {
-    fn expect_region(self) -> I::BoundRegionKind;
-
-    fn expect_ty(self) -> I::BoundTyKind;
-
-    fn expect_const(self);
+    fn assert_eq(self, var: BoundVariableKind<I>);
 }
 
 pub trait ParamLike: Copy + Debug + Hash + Eq {

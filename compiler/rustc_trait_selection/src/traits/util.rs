@@ -222,7 +222,7 @@ pub struct PlaceholderReplacer<'a, 'tcx> {
     infcx: &'a InferCtxt<'tcx>,
     mapped_regions: FxIndexMap<ty::PlaceholderRegion<'tcx>, ty::BoundRegion>,
     mapped_types: FxIndexMap<ty::PlaceholderType<'tcx>, ty::BoundTy>,
-    mapped_consts: FxIndexMap<ty::PlaceholderConst<TyCtxt<'tcx>>, ty::BoundConst>,
+    mapped_consts: FxIndexMap<ty::PlaceholderConst<'tcx>, ty::BoundConst>,
     universe_indices: &'a [Option<ty::UniverseIndex>],
     current_index: ty::DebruijnIndex,
 }
@@ -232,7 +232,7 @@ impl<'a, 'tcx> PlaceholderReplacer<'a, 'tcx> {
         infcx: &'a InferCtxt<'tcx>,
         mapped_regions: FxIndexMap<ty::PlaceholderRegion<'tcx>, ty::BoundRegion>,
         mapped_types: FxIndexMap<ty::PlaceholderType<'tcx>, ty::BoundTy>,
-        mapped_consts: FxIndexMap<ty::PlaceholderConst<TyCtxt<'tcx>>, ty::BoundConst>,
+        mapped_consts: FxIndexMap<ty::PlaceholderConst<'tcx>, ty::BoundConst>,
         universe_indices: &'a [Option<ty::UniverseIndex>],
         value: T,
     ) -> T {

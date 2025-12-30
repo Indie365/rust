@@ -145,7 +145,6 @@ impl<'tcx> Interner for TyCtxt<'tcx> {
 
     type FnInputTys = &'tcx [Ty<'tcx>];
     type ParamTy = ParamTy;
-    //type BoundTy = ty::BoundTy;
     type Symbol = Symbol;
 
     type PlaceholderTy = ty::PlaceholderType<TyCtxt<'tcx>>;
@@ -158,10 +157,8 @@ impl<'tcx> Interner for TyCtxt<'tcx> {
     type Safety = hir::Safety;
     type Abi = ExternAbi;
     type Const = ty::Const<'tcx>;
-    //type PlaceholderConst = ty::PlaceholderConst<'tcx>;
 
     type ParamConst = ty::ParamConst;
-    //type BoundConst = ty::BoundConst;
     type ValueConst = ty::Value<'tcx>;
     type ExprConst = ty::Expr<'tcx>;
     type ValTree = ty::ValTree<'tcx>;
@@ -173,8 +170,6 @@ impl<'tcx> Interner for TyCtxt<'tcx> {
     type BoundRegion = ty::BoundRegion;
     type BoundRegionKind = ty::BoundRegionKind;
     type BoundVariableKind = ty::BoundVariableKind;
-    type BoundTyKind = ty::BoundTyKind;
-    //type PlaceholderRegion = ty::PlaceholderRegion<TyCtxt<'tcx>>;
 
     type RegionAssumptions = &'tcx ty::List<ty::ArgOutlivesPredicate<'tcx>>;
 

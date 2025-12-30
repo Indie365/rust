@@ -125,7 +125,7 @@ pub struct Verify<'tcx> {
 #[derive(Copy, Clone, PartialEq, Eq, Hash, TypeFoldable, TypeVisitable)]
 pub enum GenericKind<'tcx> {
     Param(ty::ParamTy),
-    Placeholder(ty::PlaceholderType<TyCtxt<'tcx>>),
+    Placeholder(ty::PlaceholderType<'tcx>),
     Alias(ty::AliasTy<'tcx>),
 }
 

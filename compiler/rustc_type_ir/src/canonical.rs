@@ -11,7 +11,7 @@ use rustc_type_ir_macros::{
 
 use crate::data_structures::HashMap;
 use crate::inherent::*;
-use crate::{self as ty, Interner, PlaceholderRegion, TypingMode, UniverseIndex};
+use crate::{self as ty, BoundConst, Interner, PlaceholderRegion, TypingMode, UniverseIndex};
 
 #[derive_where(Clone, Hash, PartialEq, Debug; I: Interner, V)]
 #[derive_where(Copy; I: Interner, V: Copy)]
@@ -239,7 +239,7 @@ impl<I: Interner> CanonicalVarValues<I> {
                 matches!(ty.kind(), ty::Bound(ty::BoundVarIndexKind::Canonical, bt) if bt.var().as_usize() == bv)
             }
             ty::GenericArgKind::Const(ct) => {
-                matches!(ct.kind(), ty::ConstKind::Bound(ty::BoundVarIndexKind::Canonical, bc) if bc.var().as_usize() == bv)
+                matches!(ct.kind(), ty::ConstKind::Bound(ty::BoundVarIndexKind::Canonical, bc) if <BoundConst as BoundVarLike<I>>::var(bc).as_usize() == bv)
             }
         })
     }
@@ -265,7 +265,7 @@ impl<I: Interner> CanonicalVarValues<I> {
                     }
                 }
                 ty::GenericArgKind::Const(ct) => {
-                    if matches!(ct.kind(), ty::ConstKind::Bound(ty::BoundVarIndexKind::Canonical, bc) if var == bc.var())
+                    if matches!(ct.kind(), ty::ConstKind::Bound(ty::BoundVarIndexKind::Canonical, bc) if var == <BoundConst as BoundVarLike<I>>::var(bc))
                     {
                         var = var + 1;
                     } else {

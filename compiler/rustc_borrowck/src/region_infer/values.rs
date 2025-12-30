@@ -202,10 +202,7 @@ pub(crate) struct PlaceholderIndices<'tcx> {
 
 impl<'tcx> PlaceholderIndices<'tcx> {
     /// Returns the `PlaceholderIndex` for the inserted `PlaceholderRegion`
-    pub(crate) fn insert(
-        &mut self,
-        placeholder: ty::PlaceholderRegion<'tcx>,
-    ) -> PlaceholderIndex {
+    pub(crate) fn insert(&mut self, placeholder: ty::PlaceholderRegion<'tcx>) -> PlaceholderIndex {
         let (index, _) = self.indices.insert_full(placeholder);
         index.into()
     }
