@@ -99,7 +99,7 @@ impl<'tcx> Region<'tcx> {
     #[inline]
     pub fn new_placeholder(
         tcx: TyCtxt<'tcx>,
-        placeholder: ty::PlaceholderRegion<TyCtxt<'tcx>>,
+        placeholder: ty::PlaceholderRegion<'tcx>,
     ) -> Region<'tcx> {
         tcx.intern_region(ty::RePlaceholder(placeholder))
     }
@@ -175,7 +175,7 @@ impl<'tcx> rustc_type_ir::inherent::Region<TyCtxt<'tcx>> for Region<'tcx> {
 
     fn new_placeholder(
         tcx: TyCtxt<'tcx>,
-        placeholder: ty::PlaceholderRegion<TyCtxt<'tcx>>,
+        placeholder: ty::PlaceholderRegion<'tcx>,
     ) -> Self {
         Region::new_placeholder(tcx, placeholder)
     }

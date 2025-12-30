@@ -220,7 +220,7 @@ pub fn with_replaced_escaping_bound_vars<
 /// The inverse of [`BoundVarReplacer`]: replaces placeholders with the bound vars from which they came.
 pub struct PlaceholderReplacer<'a, 'tcx> {
     infcx: &'a InferCtxt<'tcx>,
-    mapped_regions: FxIndexMap<ty::PlaceholderRegion<TyCtxt<'tcx>>, ty::BoundRegion>,
+    mapped_regions: FxIndexMap<ty::PlaceholderRegion<'tcx>, ty::BoundRegion>,
     mapped_types: FxIndexMap<ty::PlaceholderType<'tcx>, ty::BoundTy>,
     mapped_consts: FxIndexMap<ty::PlaceholderConst<TyCtxt<'tcx>>, ty::BoundConst>,
     universe_indices: &'a [Option<ty::UniverseIndex>],
@@ -230,7 +230,7 @@ pub struct PlaceholderReplacer<'a, 'tcx> {
 impl<'a, 'tcx> PlaceholderReplacer<'a, 'tcx> {
     pub fn replace_placeholders<T: TypeFoldable<TyCtxt<'tcx>>>(
         infcx: &'a InferCtxt<'tcx>,
-        mapped_regions: FxIndexMap<ty::PlaceholderRegion<TyCtxt<'tcx>>, ty::BoundRegion>,
+        mapped_regions: FxIndexMap<ty::PlaceholderRegion<'tcx>, ty::BoundRegion>,
         mapped_types: FxIndexMap<ty::PlaceholderType<'tcx>, ty::BoundTy>,
         mapped_consts: FxIndexMap<ty::PlaceholderConst<TyCtxt<'tcx>>, ty::BoundConst>,
         universe_indices: &'a [Option<ty::UniverseIndex>],

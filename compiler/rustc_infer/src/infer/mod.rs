@@ -465,7 +465,7 @@ pub enum NllRegionVariableOrigin<'tcx> {
 
     /// "Universal" instantiation of a higher-ranked region (e.g.,
     /// from a `for<'a> T` binder). Meant to represent "any region".
-    Placeholder(ty::PlaceholderRegion<TyCtxt<'tcx>>),
+    Placeholder(ty::PlaceholderRegion<'tcx>),
 
     Existential {
         name: Option<Symbol>,
