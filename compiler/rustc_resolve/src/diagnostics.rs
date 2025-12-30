@@ -1197,7 +1197,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 }
                 Scope::MacroRules(macro_rules_scope) => {
                     if let MacroRulesScope::Def(macro_rules_binding) = macro_rules_scope.get() {
-                        let res = macro_rules_binding.binding.res();
+                        let res = macro_rules_binding.decl.res();
                         if filter_fn(res) {
                             suggestions.push(TypoSuggestion::typo_from_ident(
                                 macro_rules_binding.ident,
@@ -1967,7 +1967,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         true
     }
 
-    fn binding_description(&self, b: Decl<'_>, ident: Ident, from_prelude: bool) -> String {
+    fn decl_description(&self, b: Decl<'_>, ident: Ident, from_prelude: bool) -> String {
         let res = b.res();
         if b.span.is_dummy() || !self.tcx.sess.source_map().is_span_accessible(b.span) {
             // These already contain the "built-in" prefix or look bad with it.
@@ -1998,8 +1998,8 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         let AmbiguityError { kind, ident, b1, b2, misc1, misc2, .. } = *ambiguity_error;
         let extern_prelude_ambiguity = || {
             self.extern_prelude.get(&Macros20NormalizedIdent::new(ident)).is_some_and(|entry| {
-                entry.item_binding.map(|(b, _)| b) == Some(b1)
-                    && entry.flag_binding.as_ref().and_then(|pb| pb.get().0.binding()) == Some(b2)
+                entry.item_decl.map(|(b, _)| b) == Some(b1)
+                    && entry.flag_decl.as_ref().and_then(|pb| pb.get().0.decl()) == Some(b2)
             })
         };
         let (b1, b2, misc1, misc2, swapped) = if b2.span.is_dummy() && !b1.span.is_dummy() {
@@ -2010,7 +2010,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         };
 
         let could_refer_to = |b: Decl<'_>, misc: AmbiguityErrorMisc, also: &str| {
-            let what = self.binding_description(b, ident, misc == AmbiguityErrorMisc::FromPrelude);
+            let what = self.decl_description(b, ident, misc == AmbiguityErrorMisc::FromPrelude);
             let note_msg = format!("`{ident}` could{also} refer to {what}");
 
             let thing = b.res().descr();
@@ -2063,9 +2063,9 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
 
     /// If the binding refers to a tuple struct constructor with fields,
     /// returns the span of its fields.
-    fn ctor_fields_span(&self, binding: Decl<'_>) -> Option<Span> {
+    fn ctor_fields_span(&self, decl: Decl<'_>) -> Option<Span> {
         let DeclKind::Def(Res::Def(DefKind::Ctor(CtorOf::Struct, CtorKind::Fn), ctor_def_id)) =
-            binding.kind
+            decl.kind
         else {
             return None;
         };
