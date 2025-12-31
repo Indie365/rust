@@ -8,7 +8,7 @@ use std::thread;
 
 use run_make_support::serde_json::{self, Value};
 use run_make_support::tempfile::TempDir;
-use run_make_support::{cargo, rfs, rustc};
+use run_make_support::{cargo, rfs, rustc, env_var};
 
 #[derive(Clone)]
 struct Task {
@@ -79,7 +79,7 @@ fn main() {
     let tasks = Arc::new(Mutex::new(tasks));
     let mut threads = Vec::new();
 
-    for _ in 0..std::thread::available_parallelism().unwrap().get() {
+    for _ in 0..env_var("RUST_TEST_THREADS").parse::<usize>().unwrap() {
         let tasks = Arc::clone(&tasks);
         let handle = thread::spawn(move || {
             loop {
