@@ -8,7 +8,7 @@ use std::thread;
 
 use run_make_support::serde_json::{self, Value};
 use run_make_support::tempfile::TempDir;
-use run_make_support::{cargo, rfs, rustc, env_var};
+use run_make_support::{cargo, env_var, rfs, rustc};
 
 #[derive(Clone)]
 struct Task {
@@ -24,7 +24,7 @@ fn manifest(task: &Task) -> String {
         r#"[package]
 name = "scratch"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 [lib]
 path = "lib.rs"
@@ -106,17 +106,13 @@ fn test(task: Task) {
     rfs::write(dir.path().join("Cargo.toml"), &manifest);
     rfs::write(dir.path().join("lib.rs"), "#![no_std]");
 
+    let mut args = vec!["build", "--release", "-Zbuild-std=core", "--target", &task.target, "-j1"];
+    if task.panic == "immediate-abort" {
+        args.push("-Zpanic-immediate-abort");
+    }
     cargo()
         .current_dir(dir.path())
-        .args(&[
-            "build",
-            "--release",
-            "-Zbuild-std=core",
-            "--target",
-            &task.target,
-            "-j1",
-            "-Zpanic-immediate-abort",
-        ])
+        .args(&args)
         .env("RUSTC_BOOTSTRAP", "1")
         // Visual Studio 2022 requires that the LIB env var be set so it can
         // find the Windows SDK.
