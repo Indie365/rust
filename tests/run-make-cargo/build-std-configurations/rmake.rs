@@ -8,7 +8,7 @@ use std::thread;
 
 use run_make_support::serde_json::{self, Value};
 use run_make_support::tempfile::TempDir;
-use run_make_support::{cargo, env_var, rfs, rustc};
+use run_make_support::{cargo, rfs, rustc};
 
 #[derive(Clone)]
 struct Task {
@@ -79,7 +79,14 @@ fn main() {
     let tasks = Arc::new(Mutex::new(tasks));
     let mut threads = Vec::new();
 
-    for _ in 0..env_var("RUST_TEST_THREADS").parse::<usize>().unwrap() {
+    // Try to obey the -j argument passed to bootstrap, otherwise fall back to using all the system
+    // resouces. This test can be rather memory-hungry (~1 GB/thread); if it causes trouble in
+    // practice do not hesitate to limit its parallelism.
+    let num_threads = std::env::var("RUST_TEST_THREADS")
+        .map(|threads| threads.parse::<usize>().unwrap())
+        .unwrap_or_else(|_| std::thread::available_parallelism().unwrap().get());
+
+    for _ in 0..num_threads {
         let tasks = Arc::clone(&tasks);
         let handle = thread::spawn(move || {
             loop {
