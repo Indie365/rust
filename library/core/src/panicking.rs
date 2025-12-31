@@ -372,7 +372,7 @@ pub fn assert_matches_failed<T: fmt::Debug + ?Sized>(
 
 /// Non-generic version of the above functions, to avoid code bloat.
 #[track_caller]
-#[allow(missing_panic_entrypoint)]
+#[rustc_panic_entrypoint]
 fn assert_failed_inner(
     kind: AssertKind,
     left: &dyn fmt::Debug,

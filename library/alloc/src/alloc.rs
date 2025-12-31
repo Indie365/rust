@@ -419,7 +419,7 @@ pub mod __alloc_error_handler {
     // called via generated `__rust_alloc_error_handler` if there is no
     // `#[alloc_error_handler]`.
     #[rustc_std_internal_symbol]
-    #[allow(missing_panic_entrypoint)]
+    #[allow(rustc::missing_panic_entrypoint)]
     pub unsafe fn __rdl_alloc_error_handler(size: usize, _align: usize) -> ! {
         core::panicking::panic_nounwind_fmt(
             format_args!("memory allocation of {size} bytes failed"),
