@@ -702,3 +702,27 @@ impl serde::Serialize for FieldId {
         }
     }
 }
+
+impl FieldId {
+    pub fn ty<'tcx>(self, tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Ty<'tcx> {
+        match self {
+            FieldId::Resolved { variant, field } => match ty.kind() {
+                ty::Adt(def, args) => def.variants()[variant].fields[field].ty(tcx, args),
+                ty::Tuple(tys) => {
+                    debug_assert_eq!(FIRST_VARIANT, variant);
+                    tys[field.index()]
+                }
+                // TODO(FRTs): error?
+                _ => todo!(),
+            },
+            // TODO(FRTs): error?
+            FieldId::Unresolved { .. } => todo!(),
+        }
+    }
+}
+
+impl<'tcx> rustc_type_ir::inherent::FieldId<TyCtxt<'tcx>> for FieldId {
+    fn ty(self, tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Ty<'tcx> {
+        FieldId::ty(self, tcx, ty)
+    }
+}
