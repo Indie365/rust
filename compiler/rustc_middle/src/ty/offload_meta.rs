@@ -85,6 +85,7 @@ impl MappingFlags {
             | ty::Float(_)
             | ty::Adt(_, _)
             | ty::Tuple(_)
+            | ty::FRT(..)
             | ty::Array(_, _)
             | ty::Alias(_, _)
             | ty::Param(_) => MappingFlags::TO,

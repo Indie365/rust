@@ -3,7 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::str;
 
-use rustc_abi::{FIRST_VARIANT, ReprOptions, VariantIdx};
+use rustc_abi::{FIRST_VARIANT, FieldIdx, ReprOptions, VariantIdx};
 use rustc_data_structures::fingerprint::Fingerprint;
 use rustc_data_structures::fx::FxHashMap;
 use rustc_data_structures::intern::Interned;
@@ -14,9 +14,10 @@ use rustc_hir::def::{CtorKind, DefKind, Res};
 use rustc_hir::def_id::DefId;
 use rustc_hir::{self as hir, LangItem, find_attr};
 use rustc_index::{IndexSlice, IndexVec};
-use rustc_macros::{HashStable, TyDecodable, TyEncodable};
+use rustc_macros::{Decodable, Encodable, HashStable, TyDecodable, TyEncodable};
 use rustc_query_system::ich::StableHashingContext;
 use rustc_session::DataTypeKind;
+use rustc_span::Symbol;
 use rustc_type_ir::solve::AdtDestructorKind;
 use tracing::{debug, info, trace};
 
@@ -680,4 +681,24 @@ impl<'tcx> AdtDef<'tcx> {
 pub enum Representability {
     Representable,
     Infinite(ErrorGuaranteed),
+}
+
+#[derive(Eq, PartialEq, Hash, Copy, Clone, Debug, Encodable, Decodable, HashStable)]
+pub enum FieldId {
+    Resolved { variant: VariantIdx, field: FieldIdx },
+    Unresolved { variant: Option<Symbol>, field: Symbol },
+}
+
+impl serde::Serialize for FieldId {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Self::Resolved { variant, field } => {
+                serde::Serialize::serialize(&(*variant, *field), serializer)
+            }
+            unresolved @ Self::Unresolved { .. } => bug!("cannot serialize {unresolved:?}"),
+        }
+    }
 }
