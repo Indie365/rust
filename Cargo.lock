@@ -2443,6 +2443,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mdbook-rustc"
+version = "0.1.0"
+dependencies = [
+ "rustc_target",
+]
+
+[[package]]
 name = "measureme"
 version = "12.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
