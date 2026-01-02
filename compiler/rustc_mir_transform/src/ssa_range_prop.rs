@@ -142,6 +142,20 @@ impl<'tcx> MutVisitor<'tcx> for RangeSet<'tcx, '_, '_> {
         let _ = self.simplify_operand(operand, location);
     }
 
+    fn visit_statement(&mut self, statement: &mut Statement<'tcx>, location: Location) {
+        match &mut statement.kind {
+            StatementKind::Intrinsic(box NonDivergingIntrinsic::Assume(operand)) => {
+                if let Err(Some(place)) = self.simplify_operand(operand, location) {
+                    let successor = location.successor_within_block();
+                    let range = WrappingRange { start: 1, end: 1 };
+                    self.insert_range(place, successor, range);
+                }
+            }
+            _ => {}
+        }
+        self.super_statement(statement, location);
+    }
+
     fn visit_terminator(&mut self, terminator: &mut Terminator<'tcx>, location: Location) {
         match &mut terminator.kind {
             TerminatorKind::Assert { cond, expected, target, .. } => {
