@@ -298,6 +298,27 @@ fn pub_use_of_private_extern_crate_hack(
     }
 }
 
+/// Removes identical import layers from two bindings.
+fn remove_same_import<'ra>(
+    b1: NameBinding<'ra>,
+    b2: NameBinding<'ra>,
+) -> (NameBinding<'ra>, NameBinding<'ra>) {
+    if let NameBindingKind::Import { import: import1, binding: b1_next } = b1.kind
+        && let NameBindingKind::Import { import: import2, binding: b2_next } = b2.kind
+        && import1 == import2
+        && b1.warn_ambiguity.get() == b2.warn_ambiguity.get()
+    {
+        assert_eq!(b1.ambiguity.get(), b2.ambiguity.get());
+        assert!(!b1.warn_ambiguity.get());
+        assert_eq!(b1.expansion, b2.expansion);
+        assert_eq!(b1.span, b2.span);
+        assert_eq!(b1.vis(), b2.vis());
+        remove_same_import(b1_next, b2_next)
+    } else {
+        (b1, b2)
+    }
+}
+
 impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
     /// Given a binding and an import that resolves to it,
     /// return the corresponding binding defined by the import.
@@ -307,12 +328,12 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         import: Import<'ra>,
     ) -> NameBinding<'ra> {
         let import_vis = import.vis.to_def_id();
-        let vis = if binding.vis.is_at_least(import_vis, self.tcx)
+        let vis = if binding.vis().is_at_least(import_vis, self.tcx)
             || pub_use_of_private_extern_crate_hack(import, binding).is_some()
         {
             import_vis
         } else {
-            binding.vis
+            binding.vis()
         };
 
         if let ImportKind::Glob { ref max_vis, .. } = import.kind
@@ -324,12 +345,80 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
 
         self.arenas.alloc_name_binding(NameBindingData {
             kind: NameBindingKind::Import { binding, import },
-            ambiguity: None,
-            warn_ambiguity: false,
+            ambiguity: CmCell::new(None),
+            warn_ambiguity: CmCell::new(false),
             span: import.span,
-            vis,
+            vis: CmCell::new(vis),
             expansion: import.parent_scope.expansion,
         })
+    }
+
+    /// If `glob_binding` attempts to overwrite `old_glob_binding` in a module,
+    /// decide which one to keep.
+    fn select_glob_binding(
+        &self,
+        glob_binding: NameBinding<'ra>,
+        old_glob_binding: NameBinding<'ra>,
+        warn_ambiguity: bool,
+    ) -> NameBinding<'ra> {
+        assert!(glob_binding.is_glob_import());
+        assert!(old_glob_binding.is_glob_import());
+        assert_ne!(glob_binding, old_glob_binding);
+        // `best_binding` with a given key in a module may be overwritten in a
+        // number of cases (all of them can be seen below in the `match` in `try_define_local`),
+        // all these overwrites will be re-fetched by glob imports importing
+        // from that module without generating new ambiguities.
+        // - A glob binding is overwritten by a non-glob binding arriving later.
+        // - A glob binding is overwritten by its clone after setting ambiguity in it.
+        //   FIXME: avoid this by removing `warn_ambiguity`, or by triggering glob re-fetch
+        //   with the same binding in some way.
+        // - A glob binding is overwritten by a glob binding re-fetching an
+        //   overwritten binding from other module (the recursive case).
+        // Here we are detecting all such re-fetches and overwrite old bindings
+        // with the re-fetched bindings.
+        // This is probably incorrect in corner cases, and the outdated bindings still get
+        // propagated to other places and get stuck there, but that's what we have at the moment.
+        let (deep_binding, old_deep_binding) = remove_same_import(glob_binding, old_glob_binding);
+        if deep_binding != glob_binding {
+            // Some import layers have been removed, need to overwrite.
+            assert_ne!(old_deep_binding, old_glob_binding);
+            // FIXME: reenable the asserts when `warn_ambiguity` is removed (#149195).
+            // assert_ne!(old_deep_binding, deep_binding);
+            // assert!(old_deep_binding.is_glob_import());
+            assert!(!deep_binding.is_glob_import());
+            if glob_binding.is_ambiguity_recursive() {
+                glob_binding.warn_ambiguity.set_unchecked(true);
+            }
+            glob_binding
+        } else if glob_binding.res() != old_glob_binding.res() {
+            old_glob_binding
+                .ambiguity
+                .set_unchecked(Some((glob_binding, AmbiguityKind::GlobVsGlob)));
+            old_glob_binding.warn_ambiguity.set_unchecked(warn_ambiguity);
+            if warn_ambiguity {
+                old_glob_binding
+            } else {
+                // Need a fresh binding so other glob imports importing it could re-fetch it
+                // and set their own `warn_ambiguity` to true.
+                // FIXME: remove this when `warn_ambiguity` is removed (#149195).
+                self.arenas.alloc_name_binding((*old_glob_binding).clone())
+            }
+        } else if !old_glob_binding.vis().is_at_least(glob_binding.vis(), self.tcx) {
+            // We are glob-importing the same item but with greater visibility.
+            old_glob_binding.vis.set_unchecked(glob_binding.vis());
+            old_glob_binding
+        } else if glob_binding.is_ambiguity_recursive()
+            && !old_glob_binding.is_ambiguity_recursive()
+        {
+            // Overwriting a non-ambiguous glob import with an ambiguous glob import.
+            old_glob_binding
+                .ambiguity
+                .set_unchecked(Some((glob_binding, AmbiguityKind::GlobVsGlob)));
+            old_glob_binding.warn_ambiguity.set_unchecked(true);
+            old_glob_binding
+        } else {
+            old_glob_binding
+        }
     }
 
     /// Define the name or return the existing binding if there is a collision.
@@ -353,38 +442,16 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         });
         self.update_local_resolution(module, key, warn_ambiguity, |this, resolution| {
             if let Some(old_binding) = resolution.best_binding() {
+                assert_ne!(binding, old_binding);
+                assert!(!binding.warn_ambiguity.get());
                 if res == Res::Err && old_binding.res() != Res::Err {
                     // Do not override real bindings with `Res::Err`s from error recovery.
                     return Ok(());
                 }
                 match (old_binding.is_glob_import(), binding.is_glob_import()) {
                     (true, true) => {
-                        let (glob_binding, old_glob_binding) = (binding, old_binding);
-                        // FIXME: remove `!binding.is_ambiguity_recursive()` after delete the warning ambiguity.
-                        if !binding.is_ambiguity_recursive()
-                            && let NameBindingKind::Import { import: old_import, .. } =
-                                old_glob_binding.kind
-                            && let NameBindingKind::Import { import, .. } = glob_binding.kind
-                            && old_import == import
-                        {
-                            // When imported from the same glob-import statement, we should replace
-                            // `old_glob_binding` with `glob_binding`, regardless of whether
-                            // they have the same resolution or not.
-                            resolution.glob_binding = Some(glob_binding);
-                        } else if res != old_glob_binding.res() {
-                            resolution.glob_binding = Some(this.new_ambiguity_binding(
-                                AmbiguityKind::GlobVsGlob,
-                                old_glob_binding,
-                                glob_binding,
-                                warn_ambiguity,
-                            ));
-                        } else if !old_binding.vis.is_at_least(binding.vis, this.tcx) {
-                            // We are glob-importing the same item but with greater visibility.
-                            resolution.glob_binding = Some(glob_binding);
-                        } else if binding.is_ambiguity_recursive() {
-                            resolution.glob_binding =
-                                Some(this.new_warn_ambiguity_binding(glob_binding));
-                        }
+                        resolution.glob_binding =
+                            Some(this.select_glob_binding(binding, old_binding, warn_ambiguity));
                     }
                     (old_glob @ true, false) | (old_glob @ false, true) => {
                         let (glob_binding, non_glob_binding) =
@@ -393,28 +460,20 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                             && non_glob_binding.expansion != LocalExpnId::ROOT
                             && glob_binding.res() != non_glob_binding.res()
                         {
-                            resolution.non_glob_binding = Some(this.new_ambiguity_binding(
-                                AmbiguityKind::GlobVsExpanded,
-                                non_glob_binding,
+                            non_glob_binding
+                                .ambiguity
+                                .set_unchecked(Some((glob_binding, AmbiguityKind::GlobVsExpanded)));
+                        }
+                        resolution.non_glob_binding = Some(non_glob_binding);
+
+                        if let Some(old_glob_binding) = resolution.glob_binding
+                            && old_glob_binding != glob_binding
+                        {
+                            resolution.glob_binding = Some(this.select_glob_binding(
                                 glob_binding,
+                                old_glob_binding,
                                 false,
                             ));
-                        } else {
-                            resolution.non_glob_binding = Some(non_glob_binding);
-                        }
-
-                        if let Some(old_glob_binding) = resolution.glob_binding {
-                            assert!(old_glob_binding.is_glob_import());
-                            if glob_binding.res() != old_glob_binding.res() {
-                                resolution.glob_binding = Some(this.new_ambiguity_binding(
-                                    AmbiguityKind::GlobVsGlob,
-                                    old_glob_binding,
-                                    glob_binding,
-                                    false,
-                                ));
-                            } else if !old_glob_binding.vis.is_at_least(binding.vis, this.tcx) {
-                                resolution.glob_binding = Some(glob_binding);
-                            }
                         } else {
                             resolution.glob_binding = Some(glob_binding);
                         }
@@ -433,23 +492,6 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
 
             Ok(())
         })
-    }
-
-    fn new_ambiguity_binding(
-        &self,
-        ambiguity_kind: AmbiguityKind,
-        primary_binding: NameBinding<'ra>,
-        secondary_binding: NameBinding<'ra>,
-        warn_ambiguity: bool,
-    ) -> NameBinding<'ra> {
-        let ambiguity = Some((secondary_binding, ambiguity_kind));
-        let data = NameBindingData { ambiguity, warn_ambiguity, ..*primary_binding };
-        self.arenas.alloc_name_binding(data)
-    }
-
-    fn new_warn_ambiguity_binding(&self, binding: NameBinding<'ra>) -> NameBinding<'ra> {
-        assert!(binding.is_ambiguity_recursive());
-        self.arenas.alloc_name_binding(NameBindingData { warn_ambiguity: true, ..*binding })
     }
 
     // Use `f` to mutate the resolution of the name in the module.
@@ -493,7 +535,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 Some(None) => import.parent_scope.module,
                 None => continue,
             };
-            if self.is_accessible_from(binding.vis, scope) {
+            if self.is_accessible_from(binding.vis(), scope) {
                 let imported_binding = self.import(binding, *import);
                 let _ = self.try_define_local(
                     import.parent_scope.module,
@@ -658,7 +700,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 let Some(binding) = resolution.best_binding() else { continue };
 
                 if let NameBindingKind::Import { import, .. } = binding.kind
-                    && let Some((amb_binding, _)) = binding.ambiguity
+                    && let Some((amb_binding, _)) = binding.ambiguity.get()
                     && binding.res() != Res::Err
                     && exported_ambiguities.contains(&binding)
                 {
@@ -685,8 +727,8 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                         && let Some(glob_import_id) = glob_import.id()
                         && let glob_import_def_id = self.local_def_id(glob_import_id)
                         && self.effective_visibilities.is_exported(glob_import_def_id)
-                        && glob_binding.vis.is_public()
-                        && !binding.vis.is_public()
+                        && glob_binding.vis().is_public()
+                        && !binding.vis().is_public()
                     {
                         let binding_id = match binding.kind {
                             NameBindingKind::Res(res) => {
@@ -1316,9 +1358,9 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 return;
             };
 
-            if !binding.vis.is_at_least(import.vis, this.tcx) {
+            if !binding.vis().is_at_least(import.vis, this.tcx) {
                 reexport_error = Some((ns, binding));
-                if let Visibility::Restricted(binding_def_id) = binding.vis
+                if let Visibility::Restricted(binding_def_id) = binding.vis()
                     && binding_def_id.is_top_level_module()
                 {
                     crate_private_reexport = true;
@@ -1521,7 +1563,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 Some(None) => import.parent_scope.module,
                 None => continue,
             };
-            if self.is_accessible_from(binding.vis, scope) {
+            if self.is_accessible_from(binding.vis(), scope) {
                 let imported_binding = self.import(binding, import);
                 let warn_ambiguity = self
                     .resolution(import.parent_scope.module, key)
@@ -1563,7 +1605,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 let child = |reexport_chain| ModChild {
                     ident: ident.0,
                     res,
-                    vis: binding.vis,
+                    vis: binding.vis(),
                     reexport_chain,
                 };
                 if let Some((ambig_binding1, ambig_binding2, ambig_kind)) =
@@ -1573,7 +1615,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     let second = ModChild {
                         ident: ident.0,
                         res: ambig_binding2.res().expect_non_local(),
-                        vis: ambig_binding2.vis,
+                        vis: ambig_binding2.vis(),
                         reexport_chain: ambig_binding2.reexport_chain(this),
                     };
                     let kind = match ambig_kind {
