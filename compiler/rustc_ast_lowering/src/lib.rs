@@ -1495,6 +1495,23 @@ impl<'a, 'hir> LoweringContext<'a, 'hir> {
             TyKind::Pat(ty, pat) => {
                 hir::TyKind::Pat(self.lower_ty(ty, itctx), self.lower_ty_pat(pat, ty.span))
             }
+            TyKind::FieldOf(ty, fields) => match fields.len() {
+                0 => span_bug!(ty.span, "expected at least one field ident parsed in `field_of!`"),
+                1 => hir::TyKind::FieldOf(
+                    self.lower_ty(ty, itctx),
+                    None,
+                    self.lower_ident(fields[0]),
+                ),
+                2 => hir::TyKind::FieldOf(
+                    self.lower_ty(ty, itctx),
+                    Some(self.lower_ident(fields[0])),
+                    self.lower_ident(fields[1]),
+                ),
+                _ => hir::TyKind::Err(self.dcx().span_err(
+                    fields.iter().map(|f| f.span).collect::<Vec<_>>(),
+                    "`field_of!` only supports a single field or a variant with a field",
+                )),
+            },
             TyKind::MacCall(_) => {
                 span_bug!(t.span, "`TyKind::MacCall` should have been expanded by now")
             }

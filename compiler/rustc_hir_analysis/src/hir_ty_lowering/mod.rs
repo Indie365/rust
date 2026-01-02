@@ -22,6 +22,7 @@ pub mod generics;
 use std::assert_matches::assert_matches;
 use std::slice;
 
+use rustc_abi::FIRST_VARIANT;
 use rustc_data_structures::fx::{FxHashSet, FxIndexMap, FxIndexSet};
 use rustc_errors::codes::*;
 use rustc_errors::{
@@ -2780,6 +2781,9 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                 self.record_ty(pat.hir_id, ty, pat.span);
                 pat_ty
             }
+            hir::TyKind::FieldOf(ty, variant, field) => {
+                self.lower_field_of(self.lower_ty(ty), hir_ty.hir_id, *variant, *field)
+            }
             hir::TyKind::Err(guar) => Ty::new_error(tcx, *guar),
         };
 
@@ -2818,6 +2822,144 @@ impl<'tcx> dyn HirTyLowerer<'tcx> + '_ {
                     .map(ty::PatternKind::Or)
             }
             hir::TyPatKind::Err(e) => Err(e),
+        }
+    }
+
+    fn lower_field_of(
+        &self,
+        ty: Ty<'tcx>,
+        hir_id: HirId,
+        variant: Option<Ident>,
+        field: Ident,
+    ) -> Ty<'tcx> {
+        let tcx = self.tcx();
+        match ty.kind() {
+            ty::Adt(def, _) => {
+                let base_did = def.did();
+                let kind_name = tcx.def_descr(base_did);
+                let (variant_idx, variant) = if def.is_enum() {
+                    let Some(variant) = variant else {
+                        let adt_path = tcx.def_path_str(base_did);
+                        let err = struct_span_code_err!(
+                            self.dcx(),
+                            field.span,
+                            E0001,
+                            "field access on {kind_name} `{adt_path}` requires a variant"
+                        )
+                        .with_span_help(
+                            field.span.shrink_to_lo(),
+                            "add the variant here `Variant.`",
+                        )
+                        .emit();
+                        return Ty::new_error(tcx, err);
+                    };
+
+                    if let Some(res) = def
+                        .variants()
+                        .iter_enumerated()
+                        .find(|(_, f)| f.ident(tcx).normalize_to_macros_2_0() == variant)
+                    {
+                        res
+                    } else {
+                        let adt_path = tcx.def_path_str(base_did);
+                        let err = struct_span_code_err!(
+                            self.dcx(),
+                            variant.span,
+                            E0001,
+                            "no variant `{variant}` on {kind_name} `{adt_path}`"
+                        )
+                        .with_span_label(variant.span, "unknown variant")
+                        .emit();
+                        return Ty::new_error(tcx, err);
+                    }
+                } else {
+                    if let Some(variant) = variant {
+                        let adt_path = tcx.def_path_str(base_did);
+                        struct_span_code_err!(
+                            self.dcx(),
+                            variant.span,
+                            E0001,
+                            "{kind_name} `{adt_path}` does not have any variants",
+                        )
+                        .with_span_label(variant.span, "variant unknown")
+                        .emit();
+                    }
+                    (FIRST_VARIANT, def.non_enum_variant())
+                };
+                let block = tcx.local_def_id_to_hir_id(self.item_def_id());
+                let (ident, def_scope) = tcx.adjust_ident_and_get_scope(field, def.did(), block);
+                if let Some((field_idx, field)) = variant
+                    .fields
+                    .iter_enumerated()
+                    .find(|(_, f)| f.ident(tcx).normalize_to_macros_2_0() == ident)
+                {
+                    if field.vis.is_accessible_from(def_scope, tcx) {
+                        tcx.check_stability(field.did, Some(hir_id), ident.span, None);
+                    } else {
+                        let adt_path = tcx.def_path_str(base_did);
+                        struct_span_code_err!(
+                            self.dcx(),
+                            ident.span,
+                            E0616,
+                            "field `{ident}` of {kind_name} `{adt_path}` is private",
+                        )
+                        .with_span_label(ident.span, "private field")
+                        .emit();
+                    }
+                    Ty::new_resolved_field_representing_type(tcx, ty, variant_idx, field_idx)
+                } else {
+                    let adt_path = tcx.def_path_str(base_did);
+                    let err = struct_span_code_err!(
+                        self.dcx(),
+                        ident.span,
+                        E0609,
+                        "no field `{ident}` on {kind_name} `{adt_path}`"
+                    )
+                    .with_span_label(ident.span, "unknown field")
+                    .emit();
+                    Ty::new_error(tcx, err)
+                }
+            }
+            ty::Tuple(tys) => {
+                let index = match field.as_str().parse::<usize>() {
+                    Ok(idx) => idx,
+                    Err(_) => {
+                        let err = struct_span_code_err!(
+                            self.dcx(),
+                            field.span,
+                            E0609,
+                            "no field `{field}` on type `{ty}`"
+                        )
+                        .with_span_label(field.span, "unknown field")
+                        .emit();
+                        return Ty::new_error(tcx, err);
+                    }
+                };
+                // TODO(FRTs): why even have this check?
+                if field.name != sym::integer(index) {
+                    bug!("we parsed above, but now not equal?");
+                }
+                if tys.get(index).is_some() {
+                    Ty::new_resolved_field_representing_type(tcx, ty, FIRST_VARIANT, index.into())
+                } else {
+                    let err = struct_span_code_err!(
+                        self.dcx(),
+                        field.span,
+                        E0609,
+                        "no field `{field}` on type `{ty}`"
+                    )
+                    .with_span_label(field.span, "unknown field")
+                    .emit();
+                    Ty::new_error(tcx, err)
+                }
+            }
+            // TODO(FRTs): throw error in obvious cases
+            _ => Ty::new_unresolved_field_representing_type(
+                tcx,
+                ty,
+                variant.map(|v| v.name),
+                field.name,
+            ),
         }
     }
 

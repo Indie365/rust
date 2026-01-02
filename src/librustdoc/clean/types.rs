@@ -1304,6 +1304,7 @@ pub(crate) enum Type {
     /// The `String` field is a stringified version of the array's length parameter.
     Array(Box<Type>, Box<str>),
     Pat(Box<Type>, Box<str>),
+    FRT(Box<Type>, Box<str>),
     /// A raw pointer type: `*const i32`, `*mut i32`
     RawPointer(Mutability, Box<Type>),
     /// A reference type: `&i32`, `&'a mut Foo`
@@ -1517,6 +1518,7 @@ impl Type {
             Slice(..) => PrimitiveType::Slice,
             Array(..) => PrimitiveType::Array,
             Type::Pat(..) => PrimitiveType::Pat,
+            Type::FRT(..) => PrimitiveType::FRT,
             RawPointer(..) => PrimitiveType::RawPointer,
             QPath(box QPathData { self_type, .. }) => return self_type.def_id(cache),
             Generic(_) | SelfTy | Infer | ImplTrait(_) | UnsafeBinder(_) => return None,
@@ -1564,6 +1566,7 @@ pub(crate) enum PrimitiveType {
     Slice,
     Array,
     Pat,
+    FRT,
     Tuple,
     Unit,
     RawPointer,
@@ -1719,6 +1722,8 @@ impl PrimitiveType {
             Char => sym::char,
             Array => sym::array,
             Pat => sym::pat,
+            // TODO(FRTs): what symbol should be here?
+            FRT => todo!(),
             Slice => sym::slice,
             Tuple => sym::tuple,
             Unit => sym::unit,

@@ -1484,6 +1484,13 @@ impl<'a, 'tcx> SpanlessHash<'a, 'tcx> {
                 self.hash_ty(ty);
                 self.hash_ty_pat(pat);
             },
+            TyKind::FieldOf(ty, variant, field) => {
+                self.hash_ty(ty);
+                if let Some(variant) = variant {
+                    self.hash_name(variant.name);
+                }
+                self.hash_name(field.name);
+            },
             TyKind::Ptr(mut_ty) => {
                 self.hash_ty(mut_ty.ty);
                 mut_ty.mutbl.hash(&mut self.s);

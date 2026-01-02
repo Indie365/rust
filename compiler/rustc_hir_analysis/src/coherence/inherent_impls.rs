@@ -164,6 +164,10 @@ impl<'tcx> InherentCollect<'tcx> {
         while let ty::Pat(base, _) = *self_ty.kind() {
             self_ty = base;
         }
+        // TODO(FRTs): make properly recursive with pattern types as well
+        while let ty::FRT(ty, _) = *self_ty.kind() {
+            self_ty = ty;
+        }
         match *self_ty.kind() {
             ty::Adt(def, _) => self.check_def_id(id, self_ty, def.did()),
             ty::Foreign(did) => self.check_def_id(id, self_ty, did),
@@ -173,7 +177,7 @@ impl<'tcx> InherentCollect<'tcx> {
             ty::Dynamic(..) => {
                 Err(self.tcx.dcx().emit_err(errors::InherentDyn { span: item_span }))
             }
-            ty::Pat(_, _) => unreachable!(),
+            ty::Pat(_, _) | ty::FRT(..) => unreachable!(),
             ty::Bool
             | ty::Char
             | ty::Int(_)

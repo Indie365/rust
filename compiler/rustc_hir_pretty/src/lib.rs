@@ -460,6 +460,17 @@ impl<'a> State<'a> {
                 self.word(" is ");
                 self.print_ty_pat(pat);
             }
+            hir::TyKind::FieldOf(ty, variant, field) => {
+                self.word("field_of!(");
+                self.print_type(ty);
+                self.word(", ");
+                if let Some(variant) = variant {
+                    self.print_ident(variant);
+                    self.word(".");
+                }
+                self.print_ident(field);
+                self.word(")");
+            }
         }
         self.end(ib)
     }
