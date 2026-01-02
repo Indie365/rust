@@ -78,6 +78,8 @@ pub fn check(root_path: &Path, tidy_ctx: TidyCtx) {
     // Compare previous subdirectory with current subdirectory
     // to sync with `tests/ui/README.md`.
     // See <https://github.com/rust-lang/rust/issues/150399>
+    let mut prev_line = "";
+    let mut is_sorted = true;
     let prev_subdirs: BTreeSet<_> = include_str!("../../../../tests/ui/README.md")
         .lines()
         .filter(|line| line.starts_with("##"))
@@ -91,11 +93,21 @@ pub fn check(root_path: &Path, tidy_ctx: TidyCtx) {
             check.error(format!("title should be enclosed in backticks: current line is {}", line));
             None
         })
+        .inspect(|&line| {
+            if prev_line > line {
+                is_sorted = false;
+            }
+
+            prev_line = line;
+        })
         .map(|line| line.to_string())
         .collect();
     let cur_subdirs = collect_ui_tests_subdirs(&path);
     let is_modified = !cur_subdirs.eq(&prev_subdirs);
 
+    if !is_sorted {
+        check.error("`tests/ui/README.md` is not in order");
+    }
     if is_modified {
         for directory in prev_subdirs.symmetric_difference(&cur_subdirs) {
             if prev_subdirs.contains(directory) {
