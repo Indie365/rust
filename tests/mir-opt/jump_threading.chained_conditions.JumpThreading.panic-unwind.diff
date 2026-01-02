@@ -57,13 +57,13 @@
                                   scope 11 (inlined alloc::raw_vec::RawVecInner::ptr::<u8>) {
                                       scope 12 (inlined alloc::raw_vec::RawVecInner::non_null::<u8>) {
                                           let mut _34: std::ptr::NonNull<u8>;
-                                          scope 13 (inlined Unique::<u8>::cast::<u8>) {
+                                          scope 13 (inlined std::ptr::Unique::<u8>::cast::<u8>) {
                                               scope 14 (inlined NonNull::<u8>::cast::<u8>) {
                                                   scope 15 (inlined NonNull::<u8>::as_ptr) {
                                                   }
                                               }
                                           }
-                                          scope 16 (inlined Unique::<u8>::as_non_null_ptr) {
+                                          scope 16 (inlined std::ptr::Unique::<u8>::as_non_null_ptr) {
                                           }
                                       }
                                       scope 17 (inlined NonNull::<u8>::as_ptr) {
@@ -152,13 +152,13 @@
                                   scope 46 (inlined alloc::raw_vec::RawVecInner::ptr::<u8>) {
                                       scope 47 (inlined alloc::raw_vec::RawVecInner::non_null::<u8>) {
                                           let mut _59: std::ptr::NonNull<u8>;
-                                          scope 48 (inlined Unique::<u8>::cast::<u8>) {
+                                          scope 48 (inlined std::ptr::Unique::<u8>::cast::<u8>) {
                                               scope 49 (inlined NonNull::<u8>::cast::<u8>) {
                                                   scope 50 (inlined NonNull::<u8>::as_ptr) {
                                                   }
                                               }
                                           }
-                                          scope 51 (inlined Unique::<u8>::as_non_null_ptr) {
+                                          scope 51 (inlined std::ptr::Unique::<u8>::as_non_null_ptr) {
                                           }
                                       }
                                       scope 52 (inlined NonNull::<u8>::as_ptr) {
