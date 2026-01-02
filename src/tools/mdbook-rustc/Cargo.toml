@@ -1,0 +1,8 @@
+[package]
+name = "mdbook-rustc"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+mdbook-preprocessor = "0.5.1"
+rustc_target = {path = "../../../compiler/rustc_target"}
