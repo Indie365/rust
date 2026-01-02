@@ -335,7 +335,6 @@ trigger_labels = [
 [autolabel."A-rustdoc-js"]
 trigger_files = [
     "src/librustdoc/html/static/js/",
-    "src/librustdoc/html/static/css/",
     "tests/rustdoc-js/",
     "tests/rustdoc-js-std/",
 ]
