@@ -8,6 +8,7 @@ use rustc_hir::def::{DefKind, MacroKinds, Namespace, NonMacroAttrKind, PartialRe
 use rustc_middle::{bug, span_bug};
 use rustc_session::lint::builtin::PROC_MACRO_DERIVE_RESOLUTION_FALLBACK;
 use rustc_session::parse::feature_err;
+use rustc_span::edition::Edition;
 use rustc_span::hygiene::{ExpnId, ExpnKind, LocalExpnId, MacroKind, SyntaxContext};
 use rustc_span::{Ident, Span, kw, sym};
 use tracing::{debug, instrument};
@@ -19,10 +20,10 @@ use crate::late::{
 };
 use crate::macros::{MacroRulesScope, sub_namespace_match};
 use crate::{
-    AmbiguityError, AmbiguityErrorMisc, AmbiguityKind, BindingKey, CmResolver, Determinacy,
-    Finalize, ImportKind, LexicalScopeBinding, Module, ModuleKind, ModuleOrUniformRoot,
-    NameBinding, NameBindingKind, ParentScope, PathResult, PrivacyError, Res, ResolutionError,
-    Resolver, Scope, ScopeSet, Segment, Stage, Used, errors,
+    AmbiguityError, AmbiguityErrorMisc, AmbiguityKind, AmbiguityWarning, BindingKey, CmResolver,
+    Determinacy, Finalize, ImportKind, LexicalScopeBinding, Module, ModuleKind,
+    ModuleOrUniformRoot, NameBinding, NameBindingKind, ParentScope, PathResult, PrivacyError, Res,
+    ResolutionError, Resolver, Scope, ScopeSet, Segment, Stage, Used, errors,
 };
 
 #[derive(Copy, Clone)]
@@ -464,11 +465,24 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     Ok((binding, flags))
                         if sub_namespace_match(binding.macro_kinds(), macro_kind) =>
                     {
+                        // preemptively look for ambiguities for panic macros to ensure we don't
+                        // speculatively resolve to a non-prelude item when an ambiguity that we'd
+                        // downgrade is present
+                        let is_issue_147319_hack = || {
+                            ctxt.edition() <= Edition::Edition2024
+                                && matches!(orig_ident.name, sym::panic)
+                                && (this.is_specific_builtin_macro(binding.res(), sym::std_panic)
+                                    || this
+                                        .is_specific_builtin_macro(binding.res(), sym::core_panic))
+                        };
+
                         // Below we report various ambiguity errors.
                         // We do not need to report them if we are either in speculative resolution,
                         // or in late resolution when everything is already imported and expanded
                         // and no ambiguities exist.
-                        if matches!(finalize, None | Some(Finalize { stage: Stage::Late, .. })) {
+                        if matches!(finalize, None | Some(Finalize { stage: Stage::Late, .. }))
+                            && !is_issue_147319_hack()
+                        {
                             return ControlFlow::Break(Ok(binding));
                         }
 
@@ -481,6 +495,8 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                                 innermost_binding,
                                 flags,
                                 innermost_flags,
+                                ctxt.edition(),
+                                scope,
                                 extern_prelude_item_binding,
                                 extern_prelude_flag_binding,
                             ) {
@@ -729,6 +745,8 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
         innermost_binding: NameBinding<'ra>,
         flags: Flags,
         innermost_flags: Flags,
+        edition: Edition,
+        scope: Scope<'_>,
         extern_prelude_item_binding: Option<NameBinding<'ra>>,
         extern_prelude_flag_binding: Option<NameBinding<'ra>>,
     ) -> bool {
@@ -781,6 +799,23 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
             if issue_145575_hack {
                 self.issue_145575_hack_applied = true;
             } else {
+                // Turn ambiguity errors for core vs std panic into warnings.
+                // FIXME: Remove with lang team approval.
+                let is_issue_147319_hack = edition <= Edition::Edition2024
+                    && matches!(orig_ident.name, sym::panic)
+                    && matches!(scope, Scope::StdLibPrelude)
+                    && ((self.is_specific_builtin_macro(binding.res(), sym::std_panic)
+                        && self
+                            .is_specific_builtin_macro(innermost_binding.res(), sym::core_panic))
+                        || (self.is_specific_builtin_macro(binding.res(), sym::core_panic)
+                            && self.is_specific_builtin_macro(
+                                innermost_binding.res(),
+                                sym::std_panic,
+                            )));
+
+                let warning =
+                    if is_issue_147319_hack { Some(AmbiguityWarning::PanicImport) } else { None };
+
                 let misc = |f: Flags| {
                     if f.contains(Flags::MISC_SUGGEST_CRATE) {
                         AmbiguityErrorMisc::SuggestCrate
@@ -797,7 +832,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                     ident: orig_ident,
                     b1: innermost_binding,
                     b2: binding,
-                    warning: false,
+                    warning,
                     misc1: misc(innermost_flags),
                     misc2: misc(flags),
                 });
@@ -1216,7 +1251,7 @@ impl<'ra, 'tcx> Resolver<'ra, 'tcx> {
                 ident,
                 b1: binding,
                 b2: shadowed_glob,
-                warning: false,
+                warning: None,
                 misc1: AmbiguityErrorMisc::None,
                 misc2: AmbiguityErrorMisc::None,
             });
