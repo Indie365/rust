@@ -423,7 +423,9 @@ impl LateParamRegionKind {
             BoundRegionKind::Anon => LateParamRegionKind::Anon(var.as_u32()),
             BoundRegionKind::Named(def_id) => LateParamRegionKind::Named(def_id),
             BoundRegionKind::ClosureEnv => LateParamRegionKind::ClosureEnv,
-            BoundRegionKind::NamedAnon(name) => LateParamRegionKind::NamedAnon(var.as_u32(), name),
+            BoundRegionKind::NamedForPrinting(name) => {
+                LateParamRegionKind::NamedAnon(var.as_u32(), name)
+            }
         }
     }
 
@@ -450,56 +452,45 @@ impl LateParamRegionKind {
     }
 }
 
-#[derive(Clone, PartialEq, Eq, Hash, TyEncodable, TyDecodable, Copy)]
-#[derive(HashStable)]
-pub enum BoundRegionKind {
-    /// An anonymous region parameter for a given fn (&T)
-    Anon,
+//#[derive(Clone, PartialEq, Eq, Hash, TyEncodable, TyDecodable, Copy)]
+//#[derive(HashStable)]
+//pub enum BoundRegionKind {
+//    /// An anonymous region parameter for a given fn (&T)
+//    Anon,
+//
+//    /// An anonymous region parameter with a `Symbol` name.
+//    ///
+//    /// Used to give late-bound regions names for things like pretty printing.
+//    NamedAnon(Symbol),
+//
+//    /// Late-bound regions that appear in the AST.
+//    Named(DefId),
+//
+//    /// Anonymous region for the implicit env pointer parameter
+//    /// to a closure
+//    ClosureEnv,
+//}
 
-    /// An anonymous region parameter with a `Symbol` name.
-    ///
-    /// Used to give late-bound regions names for things like pretty printing.
-    NamedAnon(Symbol),
-
-    /// Late-bound regions that appear in the AST.
-    Named(DefId),
-
-    /// Anonymous region for the implicit env pointer parameter
-    /// to a closure
-    ClosureEnv,
-}
-
-#[derive(Copy, Clone, PartialEq, Eq, Hash, TyEncodable, TyDecodable)]
-#[derive(HashStable)]
-pub struct BoundRegion {
-    pub var: BoundVar,
-    pub kind: BoundRegionKind,
-}
-
-impl<'tcx> rustc_type_ir::inherent::BoundVarLike<TyCtxt<'tcx>> for BoundRegion {
-    fn var(self) -> BoundVar {
-        self.var
-    }
-
-    fn assert_eq(self, var: ty::BoundVariableKind) {
-        assert_eq!(self.kind, var.expect_region())
-    }
-}
-
-impl core::fmt::Debug for BoundRegion {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.kind {
-            BoundRegionKind::Anon => write!(f, "{:?}", self.var),
-            BoundRegionKind::ClosureEnv => write!(f, "{:?}.Env", self.var),
-            BoundRegionKind::Named(def) => {
-                write!(f, "{:?}.Named({:?})", self.var, def)
-            }
-            BoundRegionKind::NamedAnon(symbol) => {
-                write!(f, "{:?}.NamedAnon({:?})", self.var, symbol)
-            }
-        }
-    }
-}
+//#[derive(Copy, Clone, PartialEq, Eq, Hash, TyEncodable, TyDecodable)]
+//#[derive(HashStable)]
+//pub struct BoundRegion {
+//    pub var: BoundVar,
+//    pub kind: BoundRegionKind,
+//}
+//
+//impl<'tcx> rustc_type_ir::inherent::BoundVarLike<TyCtxt<'tcx>> for BoundRegion {
+//    fn var(self) -> BoundVar {
+//        self.var
+//    }
+//
+//    fn assert_eq(self, var: ty::BoundVariableKind) {
+//        assert_eq!(self.kind, var.expect_region())
+//    }
+//
+//    fn new(var: BoundVar, kind: BoundRegionKind) -> Self {
+//        Self { var, kind }
+//    }
+//}
 
 impl BoundRegionKind {
     pub fn is_named(&self, tcx: TyCtxt<'_>) -> bool {
@@ -512,7 +503,7 @@ impl BoundRegionKind {
                 let name = tcx.item_name(def_id);
                 if name != kw::UnderscoreLifetime { Some(name) } else { None }
             }
-            BoundRegionKind::NamedAnon(name) => Some(name),
+            BoundRegionKind::NamedForPrinting(name) => Some(name),
             _ => None,
         }
     }
